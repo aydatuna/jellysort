@@ -25,7 +25,7 @@ const LEVELS = [
   { shapes: [['tee', 1, 0, '12112'], ['cross', 0, 3.88, '21211']], hand: 2, best: 6, moves: 10, tag: 'Orta' },
   { shapes: [['bar', 0, 0, '020'], ['cross', 0, 1.75, '22333'], ['bar', 0, 5.5, '020']], hand: 0, best: 11, moves: 14, tag: 'Zor' },
   // ---- customer 3
-  { shapes: [['cross', 0, 0, '01100', {ends: [1, 0]}], ['bar', 0, 3.75, '001']], hand: 1, best: 4, moves: 12, tag: 'Kolay', tip: 'Okun olmadığı uç kapalı. Öbür uçtan it.' },
+  { shapes: [['bar', 0, 0, '001', {ends: [1]}], ['bar', 0, 1.2, '011', {ends: [-1]}]], hand: 0, best: 2, moves: 7, tag: 'Kolay', tip: 'Kapaktan jöle çıkar ama giremez.' },
   { shapes: [['bar', 0, 0, '211', {ends: [-1]}], ['cross', 0, 1.75, '11122', {ends: [1, 1]}]], hand: 1, best: 6, moves: 14, tag: 'Kolay' },
   { shapes: [['cross', 0, 0, '03333', {ends: [1, 0]}], ['cross', 1.95, 2.95, '30000', {ends: [-1, 0]}]], hand: 3, best: 4, moves: 8, tag: 'Orta' },
   { shapes: [['tee', 0, 0, '01020', {ends: [0, 1]}], ['bar', 0, 3.8, '221', {ends: [1]}], ['bar', 0, 5, '001', {ends: [-1]}]], hand: 1, best: 6, moves: 10, tag: 'Orta' },

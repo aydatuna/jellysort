@@ -105,7 +105,7 @@ const LEVELS = [
   { shapes: [['tee', 1, 0, '12112'], ['cross', 0, 3.88, '21211']], hand: 2, best: 6, moves: 10, tag: 'Orta' },
   { shapes: [['bar', 0, 0, '020'], ['cross', 0, 1.75, '22333'], ['bar', 0, 5.5, '020']], hand: 0, best: 11, moves: 14, tag: 'Zor' },
   // ---- customer 3
-  { shapes: [['cross', 0, 0, '01100', {ends: [1, 0]}], ['bar', 0, 3.75, '001']], hand: 1, best: 4, moves: 12, tag: 'Kolay', tip: 'Okun olmadığı uç kapalı. Öbür uçtan it.' },
+  { shapes: [['bar', 0, 0, '001', {ends: [1]}], ['bar', 0, 1.2, '011', {ends: [-1]}]], hand: 0, best: 2, moves: 7, tag: 'Kolay', tip: 'Kapaktan jöle çıkar ama giremez.' },
   { shapes: [['bar', 0, 0, '211', {ends: [-1]}], ['cross', 0, 1.75, '11122', {ends: [1, 1]}]], hand: 1, best: 6, moves: 14, tag: 'Kolay' },
   { shapes: [['cross', 0, 0, '03333', {ends: [1, 0]}], ['cross', 1.95, 2.95, '30000', {ends: [-1, 0]}]], hand: 3, best: 4, moves: 8, tag: 'Orta' },
   { shapes: [['tee', 0, 0, '01020', {ends: [0, 1]}], ['bar', 0, 3.8, '221', {ends: [1]}], ['bar', 0, 5, '001', {ends: [-1]}]], hand: 1, best: 6, moves: 10, tag: 'Orta' },
@@ -219,7 +219,7 @@ let W, H, dpr, P, S, ox, oy, handX, handY; // layout
 const load = () => { try { return JSON.parse(localStorage.getItem('jellysort')) || {}; } catch { return {}; } };
 const save = () => { try { localStorage.setItem('jellysort', JSON.stringify({ last: lvl, won: [...won], muted, met, told })); } catch {} };
 let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, over, warn, busy = 0, queue = [], trayB = 0, woken = false, hold = 0, press = null, sel = -1, nudge = 0;
-let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, dozers = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), muted = !!saved.muted, met = !!saved.met, told = !!saved.told, dishKick = 0, run = 0;
+let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, dozers = [], flaps = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), muted = !!saved.muted, met = !!saved.met, told = !!saved.told, dishKick = 0, run = 0;
 
 // ---------- sound (all synthesised) ----------
 let ac, out;
@@ -414,9 +414,11 @@ function start(n) {
   hist = []; limit = L.moves || Infinity; undos = 3; locked = board.shapes.map(() => false); merge = board.shapes.map(() => 0); woken = false; hold = 0;
   board.lines.forEach(l => { l.x = l.v = 0; });
   dozers = board.lines.flatMap((L, l) => L.nap.map(d => ({ l, d, sq: 0, v: 0, up: 0 })));
+  flaps = board.lines.flatMap((L, l) => L.end ? [{ l, d: -L.end, a: 0, v: 0, shake: 0 }] : []);
   save();
   $('sheet').classList.remove('up'); $('tip').className = 'off'; if (L.tip || wishes.length) at(performance.now() + 520, () => say(wishes.length ? '' : L.tip)); hud(); layout();
   const now = performance.now();
+  flaps.forEach((f, i) => at(now + 800 + i * 90, () => { f.wide = performance.now() + 120; })); // swing out once so the direction is seen before the first move
   slide = { from: H, to: 0, t: now }; guest.hop = guest.hv = 0;
   cells.forEach((p, c) => at(now + 330 + board.at[c][1] * 25, () => p.v = -4));
   hand.y = H + 80; hand.q = [{ t: now + 330, dur: 380, x: handX, y: handY, ease: back }];
@@ -465,7 +467,7 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   const e = mouth(l, -d), t = now + lead + N * 16, dish = { x: handX, y: handY };
   o.q = [{ t, dur: 80, ...e, ...hop(pos(list[N - 1]), e), ease: easeOut }, { t: t + 80, dur: RETURN, ...dish, ...bow(l, -d, e, dish), ease: u => u * u * (3 - 2 * u) }];
   const own = board.shapes[L.shape], n = Math.min(N, same(lined, h.k)), whole = own.every(c => cells[c].k === h.k);
-  at(t + 20, () => { sfx.pop(clamp(n - 1 + (n === N ? 2 : 0), 0, 7)); o.v = 6; });
+  at(t, () => flapOut(l, -d)); at(t + 20, () => { sfx.pop(clamp(n - 1 + (n === N ? 2 : 0), 0, 7)); o.v = 6; });
   at(t + 80 + RETURN, () => { if (hand === o && !(press && press.grab)) { sfx.land(); o.v = 5; dishKick = 1; } });
   const fresh = pairs() - touching;
   if (fresh > 0 && !whole) at(now + lead + 125, () => { stick(Math.min(3, fresh)); buzz(6); list.forEach(c => { if (cells[c].k === h.k) cells[c].v += 4 * wob; }); });
@@ -485,7 +487,7 @@ function unpush(fast) { // exact reverse of the last push
   o.q = [{ t: now, dur, ...e, ...bow(l, -d, o, e), ease: easeIn }, { t: now + dur, dur: 90, ...pos(list[N - 1]), ease: easeOut }];
   for (let i = 0; i < N - 1; i++) cells[list[i]].q = [{ t: now + dur, dur: 120, ...pos(list[i]), ease: easeOut }];
   hand.q = [{ t: now + dur, dur: 70, ...m, ease: easeOut }, { t: now + dur + 70, dur: 170, ...dish, ...bow(l, d, m, dish), ease: easeOut }];
-  sfx.back(); busy = now + dur + 60; hud();
+  flapOut(l, -d); sfx.back(); busy = now + dur + 60; hud();
 }
 function win(t) {
   over = true; won.add(lvl); wishes = []; fails = 0; save(); const spare = limit - hist.length;
@@ -619,6 +621,26 @@ function face(g, kind, q, u, blink) { // u: 0 resting, 1 in the air
 }
 
 // ---------- obstacles ----------
+// one-way flap: two soft doors that only swing outwards. Jellies push them open on the way out, nothing gets in.
+const flapOf = (l, d) => flaps.find(f => f.l === l && f.d === d);
+function flapOut(l, d) { const f = flapOf(l, d); if (f) { f.v = 17; f.wide = performance.now() + 130; tone(760, 300, .07, .28, 'triangle'); } }
+function flapShut(f) { f.shake = performance.now(); f.v = -3; tone(190, 140, .08, .3); buzz(12); }
+function drawFlaps(now, dt) {
+  for (const f of flaps) {
+    const L = board.lines[f.l], end = pos(L.full[f.d === 1 ? 0 : L.full.length - 1]), ajar = press && press.l === f.l && press.d === -f.d ? .3 : 0;
+    f.v += ((f.wide > now ? 1 : ajar) - f.a) * 420 * dt - f.v * 17 * dt; f.a = clamp(f.a + f.v * dt, -.12, 1.15);
+    const u = (now - f.shake) / 1000, sh = u < .45 && !CALM ? Math.sin(u * 55) * (1 - u / .45) * P * .05 : 0;
+    g.save(); g.translate(end.x, end.y); g.rotate(Math.atan2(-L.dy * f.d, -L.dx * f.d)); g.translate(0, sh);
+    for (const s of [-1, 1]) { // a pair of little silicone doors, hinged at the sides of the way out
+      g.save(); g.translate(P * .6, s * P * .45); g.rotate(-s * Math.max(-.1, 1.26 - f.a * 1.32)); const len = P * .43, th = P * .15;
+      const door = () => { g.beginPath(); g.roundRect(-th / 2, -th / 2, len + th / 2, th, th / 2); };
+      g.save(); g.translate(P * .015, P * .045); g.fillStyle = 'rgba(10,90,85,.45)'; door(); g.fill(); g.restore();
+      g.fillStyle = '#f0fffb'; door(); g.fill(); g.lineWidth = P * .022; g.strokeStyle = '#6fb9ad'; g.stroke();
+      g.fillStyle = '#0f8f88'; g.beginPath(); g.arc(0, 0, P * .035, 0, 7); g.fill(); g.restore();
+    }
+    g.restore();
+  }
+}
 function wakeUp() { dozers.forEach((z, i) => { z.up = performance.now() + i * 90; }); if (dozers.length) { tone(420, 880, .16, .25, 'triangle'); tone(620, 1100, .14, .2, 'triangle', .1); } }
 function sleepers(now, dt) { // a small jelly asleep on an arrow; it hops away when the first shape is finished
   for (const z of dozers) {
@@ -652,6 +674,11 @@ function plate() { // one jelly mould: a single tray with every shape sunk into 
   g.fillStyle = '#cfeee6'; g.beginPath(); g.roundRect(x + P * .07, y + P * .07, w - P * .14, h - P * .14, R - P * .07); g.fill();
   const rects = grow => { g.beginPath(); for (const l of board.lines) { const a = pos(l.full[0]), b = pos(l.full[l.full.length - 1]), e = P * .5 + grow; g.roundRect(a.x - e, a.y - e, b.x - a.x + 2 * e, b.y - a.y + 2 * e, P * .3); } };
   g.save(); g.translate(0, P * .035); g.fillStyle = '#f0fffb'; rects(P * .05); g.fill(); g.restore();
+  for (const q of flaps) { // the groove runs on past the doors and fades out: this is a way out, not a wall
+    const L = board.lines[q.l], e = pos(L.full[q.d === 1 ? 0 : L.full.length - 1]); g.save(); g.translate(e.x, e.y); g.rotate(Math.atan2(-L.dy * q.d, -L.dx * q.d));
+    const f = g.createLinearGradient(P * .5, 0, P * 1.1, 0); f.addColorStop(0, '#93ccc1'); f.addColorStop(1, '#93ccc100'); g.fillStyle = f;
+    g.beginPath(); g.moveTo(P * .4, -P * .44); g.lineTo(P * .6, -P * .44); g.quadraticCurveTo(P * .85, -P * .45, P * 1.1, -P * .56); g.lineTo(P * 1.1, P * .56); g.quadraticCurveTo(P * .85, P * .45, P * .6, P * .44); g.lineTo(P * .4, P * .44); g.fill(); g.restore();
+  }
   g.fillStyle = '#86c4b9'; rects(P * .045); g.fill(); g.save(); g.clip(); g.translate(0, P * .085); g.fillStyle = '#b4ddd4'; rects(P * .045); g.fill(); g.restore();
 }
 const peek = i => press && press.grab && press.l >= 0 && board.lines[press.l].shape === i; // a finished shape comes apart while a jelly is held at its mouth
@@ -692,6 +719,9 @@ function carry(dt) {
 function aim() { // nearest entry to the point between the finger and the jelly, with a little stickiness
   const f = press, x = f.fx, y = f.fy - (f.touch ? Math.max(46, S * .85) / 2 : 0); let near = P * 1.1, best = null;
   if (f.moved && Math.hypot(f.fx - handX, f.fy - handY) > 52) board.lines.forEach((L, l) => { for (const d of [1, -1]) if (open(l, d) && !(locked[L.shape] && cells[L.full[0]].k === hand.k)) { const a = arrow(l, d), r = Math.hypot(a.x - x, a.y - y) * (locked[L.shape] ? 1.5 : 1) - (f.l === l && f.d === d ? P * .18 : 0); if (r < near) { near = r; best = [l, d]; } } });
+  // a flap nearer than any entry turns the jelly away
+  const shut = f.moved && flaps.find(q => { const a = arrow(q.l, q.d), r = Math.hypot(a.x - x, a.y - y); return r < Math.min(near, P * .75); });
+  if (shut) best = null; if (shut && shut !== f.shut) flapShut(shut); f.shut = shut;
   const [l, d] = best || [-1, 0]; if (l === f.l && d === f.d) return;
   f.l = l; f.d = d; if (l >= 0) { sfx.touch(); buzz(5); if (locked[board.lines[l].shape]) { stick(2); board.shapes[board.lines[l].shape].forEach(c => cells[c].v += 4); } if (asleep(l, d)) dozers.forEach(z => { if (z.l === l && z.d === d) z.v = -4; }); }
 }
@@ -731,7 +761,7 @@ function frame(now) {
     }
     g.restore();
   });
-  toothpicks(); sleepers(now, dt); g.restore(); step(hand, now, dt); if (press && press.grab) { carry(dt); hand.vx = press.vx; hand.vy = press.vy; } else if (lvl === 0 && !hist.length && !over && !hand.q.length) ghost(now); flying.forEach(p => draw(p));
+  drawFlaps(now, dt); toothpicks(); sleepers(now, dt); g.restore(); step(hand, now, dt); if (press && press.grab) { carry(dt); hand.vx = press.vx; hand.vy = press.vy; } else if (lvl === 0 && !hist.length && !over && !hand.q.length) ghost(now); flying.forEach(p => draw(p));
   if (hand.big) { const idle = CALM || hand.q.length ? 0 : Math.sin(now / 520) * .012; hand.sq += idle * .12; draw(hand, 0, press && !press.grab ? -7 : 0); }
   bits = bits.filter(b => (b.life -= dt * 1.5) > 0);
   for (const b of bits) { b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.min(1, b.life * 2); g.fillStyle = COLOURS[b.k][1]; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b.x - b.r * .3, b.y - b.r * .35, b.r * .28, 0, 7); g.fill(); }
@@ -756,6 +786,7 @@ cv.addEventListener('pointerdown', e => {
     press = { grab: true, l: -1, d: 0, x: e.clientX, y: e.clientY, fx: e.clientX, fy: e.clientY, id: e.pointerId, touch: e.pointerType !== 'mouse', moved: false };
     sel = -1; sfx.touch(); hand.v = 4; try { cv.setPointerCapture(e.pointerId); } catch {} return;
   }
+  const shut = flaps.find(q => { const a = arrow(q.l, q.d); return Math.hypot(a.x - e.clientX, a.y - e.clientY) < P * .4; }); if (shut) { flapShut(shut); return; }
   const h = hit(e.clientX, e.clientY); if (!h) return; sel = -1;
   press = { ...h, x: e.clientX, y: e.clientY, id: e.pointerId }; sfx.touch(); try { cv.setPointerCapture(e.pointerId); } catch {}
 });
