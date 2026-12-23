@@ -80,37 +80,37 @@ button:focus-visible{outline:3px solid #ffd23e;outline-offset:2px}
 <script>
 // The 50 orders, ten per customer. A shape is [kind, x, y, colours, options]; positions are in cells.
 // ends: per line, 0 = open at both ends, 1 / -1 = can only be pushed forwards / backwards. nap: [line, end] where someone sleeps on the arrow.
-// pin: cell held by a toothpick. best: fewest possible moves. moves: best plus breathing room (none = no limit).
+// pin: cell held by a toothpick. best: fewest possible moves. moves: best plus breathing room (none = no limit); easy orders leave enough to close a shape in the wrong flavour, open it again and still finish.
 const LEVELS = [
   // ---- customer 1
   { shapes: [['bar', 0, 0, '001']], hand: 0, best: 1, tag: 'Kolay', tip: 'Bir jöle lütfen! Elindekini oka sürükle.' },
   { shapes: [['bar', 0, 0, '001'], ['bar', 0, 1.2, '112'], ['bar', 0, 2.4, '220']], hand: 0, best: 3, tag: 'Kolay', tip: 'Çıkan jöle eline gelir. Her kalıp tek renk olsun.' },
   { shapes: [['cross', 0, 0, '01000']], hand: 0, best: 2, tag: 'Kolay', tip: 'Ortadaki jöle iki sıraya birden ait.' },
-  { shapes: [['cross', 0, 0, '01001'], ['bar', 0, 3.75, '001']], hand: 1, best: 4, moves: 9, tag: 'Kolay', tip: 'Hamlelerin sayılı ama acele yok, beklerim.' },
+  { shapes: [['cross', 0, 0, '01001'], ['bar', 0, 3.75, '001']], hand: 1, best: 4, moves: 13, tag: 'Kolay', tip: 'Hamlelerin sayılı ama acele yok, beklerim.' },
   { shapes: [['post', 0, 0, '202'], ['post', 1.25, 0, '020'], ['post', 2.5, 0, '101']], hand: 1, best: 6, moves: 11, tag: 'Kolay', tip: 'Acelen varsa oka dokunman da yeter.' },
-  { shapes: [['bar', 0, 0, '112'], ['cross', 0, 1.75, '21112']], hand: 1, best: 4, moves: 9, tag: 'Kolay', tip: 'Büyük kalıba hangi meyveden yeter?' },
+  { shapes: [['bar', 0, 0, '112'], ['cross', 0, 1.75, '21112']], hand: 1, best: 4, moves: 12, tag: 'Kolay', tip: 'Büyük kalıba hangi meyveden yeter?' },
   { shapes: [['cross', 0, 0, '03033'], ['cross', 1.95, 2.95, '30300']], hand: 0, best: 6, moves: 10, tag: 'Orta' },
   { shapes: [['bar', 0, 0, '201'], ['bar', 0, 1.2, '012'], ['bar', 0, 2.4, '210']], hand: 2, best: 7, moves: 11, tag: 'Orta' },
-  { shapes: [['cross', 0, 0, '33344'], ['bar', 0, 3.75, '343']], hand: 4, best: 6, moves: 10, tag: 'Kolay' },
+  { shapes: [['cross', 0, 0, '33344'], ['bar', 0, 3.75, '343']], hand: 4, best: 6, moves: 13, tag: 'Kolay' },
   { shapes: [['cross', 0, 0, '23220'], ['bar', 0, 3.8, '030'], ['bar', 0, 5, '030']], hand: 0, best: 10, moves: 14, tag: 'Orta', tip: 'Büyük sipariş! Önce renkleri say, kolaylaşır.' },
   // ---- customer 2
   { shapes: [['tee', 0, 0, '01000']], hand: 0, best: 1, moves: 5, tag: 'Kolay', tip: 'Merhaba! Benim kalıbım başka ama kural aynı.' },
-  { shapes: [['tee', 0, 0, '33344'], ['bar', 0, 3.75, '343']], hand: 3, best: 5, moves: 9, tag: 'Kolay' },
+  { shapes: [['tee', 0, 0, '33344'], ['bar', 0, 3.75, '343']], hand: 3, best: 5, moves: 11, tag: 'Kolay' },
   { shapes: [['gam', 0, 0, '20002'], ['ell', 0, 1.9, '02020']], hand: 2, best: 6, moves: 10, tag: 'Orta' },
   { shapes: [['tee', 0, 0, '01001'], ['tee', 1, 3.88, '10110']], hand: 1, best: 6, moves: 10, tag: 'Orta' },
   { shapes: [['tee', 0, 0, '11110'], ['bar', 0, 3.8, '202'], ['bar', 0, 5, '020']], hand: 0, best: 9, moves: 13, tag: 'Orta' },
-  { shapes: [['ell', 0, 0, '14441'], ['bar', 0, 3.75, '414']], hand: 4, best: 5, moves: 9, tag: 'Kolay' },
+  { shapes: [['ell', 0, 0, '14441'], ['bar', 0, 3.75, '414']], hand: 4, best: 5, moves: 10, tag: 'Kolay' },
   { shapes: [['cross', 1.95, 0, '11100'], ['cross', 0, 2.95, '00011']], hand: 1, best: 6, moves: 9, tag: 'Orta' },
   { shapes: [['gam', 0, 0, '20102'], ['bar', 0, 3.8, '202'], ['bar', 0, 5, '010']], hand: 1, best: 9, moves: 13, tag: 'Zor' },
   { shapes: [['tee', 1, 0, '12112'], ['cross', 0, 3.88, '21211']], hand: 2, best: 6, moves: 10, tag: 'Orta' },
   { shapes: [['bar', 0, 0, '020'], ['cross', 0, 1.75, '22333'], ['bar', 0, 5.5, '020']], hand: 0, best: 11, moves: 14, tag: 'Zor' },
   // ---- customer 3
-  { shapes: [['cross', 0, 0, '01100', {ends: [1, 0]}], ['bar', 0, 3.75, '001']], hand: 1, best: 4, moves: 9, tag: 'Kolay', tip: 'Okun olmadığı uç kapalı. Öbür uçtan it.' },
-  { shapes: [['bar', 0, 0, '211', {ends: [-1]}], ['cross', 0, 1.75, '11122', {ends: [1, 1]}]], hand: 1, best: 6, moves: 10, tag: 'Kolay' },
+  { shapes: [['cross', 0, 0, '01100', {ends: [1, 0]}], ['bar', 0, 3.75, '001']], hand: 1, best: 4, moves: 12, tag: 'Kolay', tip: 'Okun olmadığı uç kapalı. Öbür uçtan it.' },
+  { shapes: [['bar', 0, 0, '211', {ends: [-1]}], ['cross', 0, 1.75, '11122', {ends: [1, 1]}]], hand: 1, best: 6, moves: 14, tag: 'Kolay' },
   { shapes: [['cross', 0, 0, '03333', {ends: [1, 0]}], ['cross', 1.95, 2.95, '30000', {ends: [-1, 0]}]], hand: 3, best: 4, moves: 8, tag: 'Orta' },
   { shapes: [['tee', 0, 0, '01020', {ends: [0, 1]}], ['bar', 0, 3.8, '221', {ends: [1]}], ['bar', 0, 5, '001', {ends: [-1]}]], hand: 1, best: 6, moves: 10, tag: 'Orta' },
   { shapes: [['gam', 0, 0, '43434', {ends: [1, 1]}], ['ell', 0, 1.9, '34443', {ends: [1, 1]}]], hand: 3, best: 8, moves: 12, tag: 'Zor' },
-  { shapes: [['tee', 0, 0, '02002', {ends: [1, -1]}], ['bar', 0, 3.75, '020']], hand: 0, best: 6, moves: 10, tag: 'Kolay' },
+  { shapes: [['tee', 0, 0, '02002', {ends: [1, -1]}], ['bar', 0, 3.75, '020']], hand: 0, best: 6, moves: 11, tag: 'Kolay' },
   { shapes: [['cross', 0, 0, '00012', {ends: [1, -1]}], ['bar', 0, 3.8, '121'], ['bar', 0, 5, '020']], hand: 1, best: 9, moves: 13, tag: 'Orta' },
   { shapes: [['tee', 1, 0, '01001', {ends: [1, -1]}], ['tee', 0, 3.88, '01001', {ends: [-1, 1]}]], hand: 1, best: 6, moves: 10, tag: 'Orta' },
   { shapes: [['bar4', 0, 0, '1114', {ends: [1]}], ['cross', 0.5, 1.75, '44141', {ends: [-1, 0]}]], hand: 1, best: 7, moves: 11, tag: 'Orta' },
@@ -121,7 +121,7 @@ const LEVELS = [
   { shapes: [['cup', 0, 0, '1010101'], ['bar', 0, 3.75, '011']], hand: 1, best: 7, moves: 11, tag: 'Orta' },
   { shapes: [['cross', 0, 0, '02211'], ['bar', 0, 3.8, '100', {nap: [[0, 1]]}], ['bar', 0, 5, '200', {nap: [[0, -1]]}]], hand: 2, best: 9, moves: 13, tag: 'Orta' },
   { shapes: [['cup', 0, 0, '1212121'], ['cross', 0, 3.75, '21212', {nap: [[1, 1]]}]], hand: 2, best: 9, moves: 13, tag: 'Zor' },
-  { shapes: [['aitch', 0, 0, '3033033'], ['bar', 0, 3.75, '330']], hand: 0, best: 5, moves: 9, tag: 'Kolay' },
+  { shapes: [['aitch', 0, 0, '3033033'], ['bar', 0, 3.75, '330']], hand: 0, best: 5, moves: 11, tag: 'Kolay' },
   { shapes: [['aitch', 0, 0, '0101111', {nap: [[0, 1], [1, 1]]}], ['cross', 0, 3.2, '00100']], hand: 0, best: 9, moves: 13, tag: 'Orta' },
   { shapes: [['cross', 0, 0, '34443', {ends: [1, 0], nap: [[1, 1]]}], ['cross', 1.95, 2.95, '43334', {ends: [0, -1]}]], hand: 3, best: 6, moves: 10, tag: 'Zor' },
   { shapes: [['bar4', 0, 0, '0203'], ['tee', 0.5, 1.75, '23220', {nap: [[1, -1]]}], ['bar', 0.5, 5.5, '032']], hand: 3, best: 8, moves: 12, tag: 'Orta' },
@@ -143,30 +143,41 @@ const LEVELS = [
 <script>
 // A board is an array of colours, one per cell; the last entry is the piece in the hand.
 // A line is an ordered list of cells. Pushing it from one end moves every piece one cell on and drops the far one into the hand.
-// Pinned cells are left out of the lines, so pieces pass over them. An entry can be missing (end) or blocked by a sleeper until any shape is done (nap).
-// Shapes are groups of cells. A shape that is all one colour is finished and locks.
+// Pinned cells are left out of the lines, so pieces pass over them. An entry can be missing (end) or blocked by a sleeper (nap)
+// until any shape has been finished once. A finished shape can be pushed open again, so no board is ever a dead end.
 const Solver = (() => {
   const push = (s, cells) => { const a = s.slice(); let h = s[s.length - 1]; for (const c of cells) { const t = a[c]; a[c] = h; h = t; } a[a.length - 1] = h; return a; };
   const isDone = (s, shape) => shape.every(c => s[c] === s[shape[0]]);
-  const orders = a => a.length ? a.flatMap((x, i) => orders([...a.slice(0, i), ...a.slice(i + 1)]).map(p => [x, ...p])) : [[]];
-  // Fewest moves to finish, for every reachable board: walk backwards from all finished boards.
+  // Fewest moves to finish from every board, found by walking backwards from all finished ones. Boards are numbers in base "how many colours";
+  // the second half of the array is for boards where the sleepers are awake.
   function table(start, { shapes, lines, pins }) {
-    const moves = lines.flatMap(l => [1, -1].filter(d => !l.end || l.end === d).map(d => ({ back: d === 1 ? [...l.cells].reverse() : l.cells, shape: shapes[l.shape], nap: l.nap.includes(d) })));
-    const pieces = [...start].sort().join(''), dist = new Map();
+    const colours = [...new Set(start)], C = colours.length, n = start.length, half = C ** n, dist = new Uint8Array(half * 2).fill(255);
+    const pow = start.map((_, i) => C ** i), code = s => { let k = 0; for (let i = 0; i < n; i++) k += s[i] * pow[i]; return k; };
+    const from = start.map(c => colours.indexOf(c)), count = s => colours.map((_, c) => s.filter(x => x === c).length).join();
+    const back = lines.flatMap(l => [1, -1].filter(d => !l.end || l.end === d).map(d => ({ cells: d === 1 ? [...l.cells].reverse() : l.cells, nap: l.nap.includes(d) })));
+    const done = s => { for (const q of shapes) { let i = 1; while (i < q.length && s[q[i]] === s[q[0]]) i++; if (i === q.length) return true; } return false; };
     let edge = [];
-    for (const order of orders([...new Set(start)])) for (const extra of new Set(start)) {
-      const s = Array(start.length).fill(extra); shapes.forEach((cells, i) => cells.forEach(c => s[c] = order[i]));
-      const k = s.join(''); if (pins.every(c => s[c] === start[c]) && [...s].sort().join('') === pieces && !dist.has(k)) { dist.set(k, 0); edge.push(s); }
-    }
+    const paint = (i, s) => { // every way to give each shape one colour
+      if (i < shapes.length) { for (let c = 0; c < C; c++) { shapes[i].forEach(x => s[x] = c); paint(i + 1, s); } return; }
+      for (let c = 0; c < C; c++) { s[n - 1] = c; if (pins.every(x => s[x] === from[x]) && count(s) === count(from)) { const k = code(s) + half; dist[k] = 0; edge.push(k); } }
+    };
+    paint(0, Array(n).fill(0));
+    const a = Array(n), s = Array(n);
     for (let d = 1; edge.length; d++) {
-      const next = [];
-      for (const s of edge) for (const m of moves) {
-        const a = push(s, m.back); if (isDone(a, m.shape) || (m.nap && !shapes.some(x => isDone(a, x)))) continue;
-        const k = a.join(''); if (!dist.has(k)) { dist.set(k, d); next.push(a); }
+      const next = [], add = k => { if (dist[k] === 255) { dist[k] = d; next.push(k); } };
+      for (const k0 of edge) {
+        const awake = k0 >= half; let k = awake ? k0 - half : k0; for (let i = 0; i < n; i++) { a[i] = k % C; k = (k - a[i]) / C; }
+        const wakes = awake && done(a);
+        for (const m of back) {
+          for (let i = 0; i < n; i++) s[i] = a[i];
+          let h = s[n - 1]; for (const c of m.cells) { const t = s[c]; s[c] = h; h = t; } s[n - 1] = h;
+          const p = code(s); if (awake) add(p + half);
+          if (!m.nap && (!awake || wakes) && !done(s)) add(p); // the same push made while someone was still asleep
+        }
       }
       edge = next;
     }
-    return dist;
+    return { get: (b, awake) => dist[code(b.map(c => colours.indexOf(c))) + (awake || done(b) ? half : 0)] };
   }
   return { push, isDone, table };
 })();
@@ -206,9 +217,9 @@ const easeOut = u => 1 - (1 - u) ** 3, easeIn = u => u * u, back = u => 1 + 2.4 
 
 let W, H, dpr, P, S, ox, oy, handX, handY; // layout
 const load = () => { try { return JSON.parse(localStorage.getItem('jellysort')) || {}; } catch { return {}; } };
-const save = () => { try { localStorage.setItem('jellysort', JSON.stringify({ last: lvl, won: [...won], muted, met })); } catch {} };
-let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, over, warn, busy = 0, queue = [], trayB = 0, press = null, sel = -1, nudge = 0;
-let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, dozers = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), muted = !!saved.muted, met = !!saved.met, dishKick = 0, run = 0;
+const save = () => { try { localStorage.setItem('jellysort', JSON.stringify({ last: lvl, won: [...won], muted, met, told })); } catch {} };
+let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, over, warn, busy = 0, queue = [], trayB = 0, woken = false, hold = 0, press = null, sel = -1, nudge = 0;
+let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, dozers = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), muted = !!saved.muted, met = !!saved.met, told = !!saved.told, dishKick = 0, run = 0;
 
 // ---------- sound (all synthesised) ----------
 let ac, out;
@@ -266,8 +277,8 @@ function build(L) { // flat lists of cells, shapes and lines for one level
 const pos = c => ({ x: ox + board.at[c][0] * P, y: oy + board.at[c][1] * P });
 // d = 1 pushes from the first cell towards the last, d = -1 the other way
 const ordered = (l, d) => d === 1 ? board.lines[l].cells : [...board.lines[l].cells].reverse();
-const open = (l, d) => { const L = board.lines[l]; return !locked[L.shape] && (!L.end || L.end === d); }; // is there an entry at all
-const asleep = (l, d) => board.lines[l].nap.includes(d) && !locked.some(Boolean);                          // someone naps on it until a shape is finished
+const open = (l, d) => { const L = board.lines[l]; return !L.end || L.end === d; }; // is there an entry at all
+const asleep = (l, d) => board.lines[l].nap.includes(d) && !woken;                          // someone naps on it until a shape is finished
 const beside = (l, d, far) => { const L = board.lines[l], p = pos(L.full[d === 1 ? 0 : L.full.length - 1]); return { x: p.x - L.dx * d * P * far, y: p.y - L.dy * d * P * far }; };
 const arrow = (l, d) => beside(l, d, .81), mouth = (l, d) => beside(l, d, 1);
 function layout() {
@@ -400,7 +411,7 @@ function start(n) {
   lvl = n; run++; events = []; queue = []; bits = []; press = null; sel = -1; over = false; warn = null; busy = 0; mood('calm');
   const L = LEVELS[n]; board = build(L);
   cells = board.start.slice(0, -1).map(make); hand = make(L.hand);
-  hist = []; limit = L.moves || Infinity; undos = 3; locked = board.shapes.map(() => false); merge = board.shapes.map(() => 0);
+  hist = []; limit = L.moves || Infinity; undos = 3; locked = board.shapes.map(() => false); merge = board.shapes.map(() => 0); woken = false; hold = 0;
   board.lines.forEach(l => { l.x = l.v = 0; });
   dozers = board.lines.flatMap((L, l) => L.nap.map(d => ({ l, d, sq: 0, v: 0, up: 0 })));
   save();
@@ -431,14 +442,19 @@ function refuse(l, d) { tone(150, 95, .1, .35); board.lines[l].v += d * 160; doz
 // a piece that has to pass a pinned one hops over it
 const hop = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) > P * 1.4 ? { cx: (a.x + b.x) / 2 - (a.x === b.x ? P * .7 : 0), cy: (a.y + b.y) / 2 - (a.x === b.x ? 0 : P * .9) } : {};
 function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by hand
-  const L = board.lines[l]; if (over || locked[L.shape]) return;
+  const L = board.lines[l]; if (over) return;
+  if (locked[L.shape]) { // a finished shape can be opened again, but only on purpose: by carrying another flavour into it
+    if (hand.k === cells[L.full[0]].k) { refuse(l, d); return; }
+    if (!dropped) { refuse(l, d); merge[L.shape] = performance.now() - 80; say('Biten kalıbı açmak için jöleyi sürükle.'); return; }
+  }
   if (!open(l, d) || asleep(l, d)) { refuse(l, d); return; }
   const now = performance.now();
   if (now < busy) { if (queue.length < 2) queue.push([l, d, dropped]); return; }
   const list = ordered(l, d), h = hand, N = list.length, o = cells[list[N - 1]], touching = pairs(), lead = dropped ? 45 : PRESENT;
   for (let i = N - 1; i > 0; i--) cells[list[i]] = cells[list[i - 1]];
   cells[list[0]] = h; hand = o;
-  hist.push({ l, d }); warn = null; busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
+  hist.push({ l, d, woken }); warn = null; const opened = locked[L.shape]; locked[L.shape] = false; merge[L.shape] = 0; busy = now + 150; hud(); if ((hist.length > 1 || lvl === 0) && now > hold) say(null);
+  if (opened) at(now + lead, () => { stick(3); board.shapes[L.shape].forEach(c => cells[c].v += 5); });
   // 1. the held piece swings to the mouth of the line, then squeezes in
   const lined = d === 1 ? L.full : [...L.full].reverse(), m = mouth(l, d), wob = L.dx ? 1 : -1;
   h.q = [{ t: now, dur: lead, x: m.x, y: m.y, ...(dropped ? {} : bow(l, d, h, m)), ease: easeIn }, { t: now + lead, dur: 120, ...pos(list[0]), ...hop(m, pos(list[0])), ease: easeOut }];
@@ -454,16 +470,17 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   const fresh = pairs() - touching;
   if (fresh > 0 && !whole) at(now + lead + 125, () => { stick(Math.min(3, fresh)); buzz(6); list.forEach(c => { if (cells[c].k === h.k) cells[c].v += 4 * wob; }); });
   if (whole) { // finished shape: pieces melt into one
-    if (!locked.some(Boolean)) at(t + 420, wakeUp); locked[L.shape] = true; const t2 = t + 190, k = locked.filter(Boolean).length - 1;
-    at(t2, () => { merge[L.shape] = performance.now(); sfx.merge(k); buzz(25); mood('happy'); at(performance.now() + 1100, () => over || mood('calm')); own.forEach(c => { const p = pos(c); burst(p.x, p.y, h.k, 6, P * .4); }); });
+    if (!woken) at(t + 420, wakeUp); woken = true; locked[L.shape] = true; const t2 = t + 190, k = locked.filter(Boolean).length - 1;
+    at(t2, () => { if (!locked[L.shape]) return; merge[L.shape] = performance.now(); sfx.merge(k); buzz(25); mood('happy'); at(performance.now() + 1100, () => over || mood('calm')); own.forEach(c => { const p = pos(c); burst(p.x, p.y, h.k, 6, P * .4); }); });
     if (locked.every(Boolean)) win(t2 + 420);
+    else if (!told && lvl > 2 && hist.length < limit) at(t2 + 700, () => { told = true; save(); say('Fikrin değişirse biten kalıbı açabilirsin.'); hold = performance.now() + 3500; });
   }
   if (!over && hist.length >= limit) lose(t + 520);
 }
 function unpush(fast) { // exact reverse of the last push
-  const { l, d } = hist.pop(), list = ordered(l, d), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
+  const { l, d, woken: was } = hist.pop(), list = ordered(l, d), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
   hand = cells[list[0]]; for (let i = 0; i < N - 1; i++) cells[list[i]] = cells[list[i + 1]]; cells[list[N - 1]] = o;
-  const s = board.lines[l].shape; locked[s] = false; merge[s] = 0; if (!locked.some(Boolean)) dozers.forEach(z => z.up = 0);
+  const s = board.lines[l].shape, whole = board.shapes[s].every(c => cells[c].k === cells[board.shapes[s][0]].k); locked[s] = whole; merge[s] = whole ? now : 0; woken = was; if (!woken) dozers.forEach(z => z.up = 0);
   const e = mouth(l, -d), m = mouth(l, d);
   o.q = [{ t: now, dur, ...e, ...bow(l, -d, o, e), ease: easeIn }, { t: now + dur, dur: 90, ...pos(list[N - 1]), ease: easeOut }];
   for (let i = 0; i < N - 1; i++) cells[list[i]].q = [{ t: now + dur, dur: 120, ...pos(list[i]), ease: easeOut }];
@@ -479,13 +496,13 @@ function win(t) {
 }
 function lose(t) {
   over = true; fails++; queue = []; hud();
-  // replay the moves and find the last board that could still be finished in time
-  const b = board, best = b.table || (b.table = Solver.table(b.start, b)), seen = [b.start];
-  for (const { l, d } of hist) seen.push(Solver.push(seen[seen.length - 1], ordered(l, d)));
-  let i = hist.length - 1; while (i > 0 && !(best.get(seen[i].join('')) <= limit - i)) i--; // a board missing from the table can no longer be finished at all
-  const bad = hist[i], why = best.has(seen[i + 1].join('')) ? null : lookAt(seen[i + 1]);
-  at(t, () => { mood('sad'); sfx.lose(); sheet('Hamlen bitti', why ? 'Az kalmıştı! O ana dön, 2 hamle de bizden.' : i ? `${i + 1}. hamleye kadar yetişiyordu, orada kaçtı. O ana dön, 2 hamle de bizden.` : 'İlk hamlede kaçtı. Başa dön, 2 hamle de bizden.',
-    'O ana dön', () => rewind(i, bad, why), 'Baştan başla', () => start(lvl)); offer(seen[i], best); });
+  at(t, () => { // replay the moves and find the last board that could still be finished in time
+    const b = board, best = b.table || (b.table = Solver.table(b.start, b)), seen = [b.start];
+    for (const { l, d } of hist) seen.push(Solver.push(seen[seen.length - 1], ordered(l, d)));
+    let i = hist.length - 1; while (i > 0 && best.get(seen[i], hist[i].woken) > limit - i) i--;
+    const bad = hist[i], last = seen[seen.length - 1], end = finish(seen[i], best, bad.woken), why = b.shapes.some(c => Solver.isDone(last, c) && last[c[0]] !== end[c[0]]) ? lookAt(last) : null; // a shape was closed in the wrong flavour
+    mood('sad'); sfx.lose(); sheet('Hamlen bitti', why ? 'Az kalmıştı! O ana dön, 2 hamle de bizden.' : i ? `${i + 1}. hamleye kadar yetişiyordu, orada kaçtı. O ana dön, 2 hamle de bizden.` : 'İlk hamlede kaçtı. Başa dön, 2 hamle de bizden.',
+      'O ana dön', () => rewind(i, bad, why), 'Baştan başla', () => start(lvl)); offer(seen[i], best, bad.woken); });
 }
 // A shape was finished in a colour that was needed elsewhere. The customer only points where to look; finding it is the player's fun.
 function lookAt(s) {
@@ -493,21 +510,28 @@ function lookAt(s) {
   if (board.pins.length) return 'Kürdanlı jöle, kalıbının rengini söyler.';
   return open.some(c => c.length === most) && board.shapes.some(c => c.length < most) ? 'Büyük kalıba hangi meyveden yeter?' : 'Kalan meyveler kalan kalıba yeter mi?';
 }
-// What the customer wants, read off the shortest way to finish from this board. Big shapes come first because they settle the rest.
-function orderFrom(s, best) {
-  let d = best.get(s.join('')), a = s;
-  while (d > 0) for (const L of board.lines) for (const list of [L.cells, [...L.cells].reverse()]) {
-    const side = list === L.cells ? 1 : -1, n = Solver.push(a, list);
-    if (d > 0 && best.get(n.join('')) === d - 1 && !Solver.isDone(a, board.shapes[L.shape]) && (!L.end || L.end === side) && !(L.nap.includes(side) && !board.shapes.some(x => Solver.isDone(a, x)))) { a = n; d--; }
+function finish(s, best, awake) { // the finished board at the end of the shortest way
+  let a = s, w = awake;
+  for (let d = best.get(a, w); d > 0; d--) {
+    w = w || board.shapes.some(x => Solver.isDone(a, x));
+    step: for (const L of board.lines) for (const side of [1, -1]) {
+      if ((L.end && L.end !== side) || (L.nap.includes(side) && !w)) continue;
+      const n = Solver.push(a, side === 1 ? L.cells : [...L.cells].reverse()); if (best.get(n, w) === d - 1) { a = n; break step; }
+    }
   }
-  const open = board.shapes.map((c, i) => i).filter(i => !Solver.isDone(s, board.shapes[i]) && !board.pins.some(p => board.shapes[i].includes(p)));
+  return a;
+}
+// What the customer wants, read off the shortest way to finish from this board. Big shapes come first because they settle the rest.
+function orderFrom(s, best, awake) {
+  const a = finish(s, best, awake), right = i => Solver.isDone(s, board.shapes[i]) && s[board.shapes[i][0]] === a[board.shapes[i][0]];
+  const open = board.shapes.map((c, i) => i).filter(i => !right(i) && !board.pins.some(p => board.shapes[i].includes(p)));
   // a toothpick already shows its shape's colour; with one shape left over there is nothing more to tell
   if (open.length + (board.pins.length ? 0 : 1) < 2 || board.shapes.length < 2) return [];
   return open.sort((x, y) => board.shapes[y].length - board.shapes[x].length).slice(0, board.shapes.length - 1).map(i => [i, a[board.shapes[i][0]]]);
 }
 // The help button: shown once early on to introduce it, then on hard orders, and anywhere after three losses in a row.
-function offer(s, best) {
-  const all = orderFrom(s, best), n = Math.min(wishes.length + 1, all.length), first = !met, hard = /zor/i.test(LEVELS[lvl].tag);
+function offer(s, best, awake) {
+  const all = orderFrom(s, best, awake), n = Math.min(wishes.length + 1, all.length), first = !met, hard = /zor/i.test(LEVELS[lvl].tag);
   if (!n || (wishes.length && n <= wishes.length) || !(first || hard || fails >= 3)) return;
   const b = $('ask'); b.style.display = ''; b.textContent = wishes.length ? 'Bir ipucu daha' : 'Ne istemiştin?';
   if (first) { met = true; save(); say('Takılırsan sor, ne istediğimi gösteririm.'); }
@@ -630,13 +654,14 @@ function plate() { // one jelly mould: a single tray with every shape sunk into 
   g.save(); g.translate(0, P * .035); g.fillStyle = '#f0fffb'; rects(P * .05); g.fill(); g.restore();
   g.fillStyle = '#86c4b9'; rects(P * .045); g.fill(); g.save(); g.clip(); g.translate(0, P * .085); g.fillStyle = '#b4ddd4'; rects(P * .045); g.fill(); g.restore();
 }
+const peek = i => press && press.grab && press.l >= 0 && board.lines[press.l].shape === i; // a finished shape comes apart while a jelly is held at its mouth
 function arrows(now) {
   board.lines.forEach((L, l) => {
     for (const d of [1, -1]) {
       if (!open(l, d) || asleep(l, d)) continue;
       const carry = press && press.grab, on = press && press.l === l && press.d === d, bad = warn && warn.l === l && warn.d === d, guide = lvl === 0 && !hist.length && l === 0 && d === 1, lit = on || bad || guide || sel === l || now < nudge;
       const a = arrow(l, d), push = (on ? 4 : carry && !CALM ? Math.sin(now / 150) * 2 : 0) + (guide && !CALM ? Math.sin(now / 170) * 4 : 0), z = P * .085, r = P * (guide || on ? .25 : carry ? .235 : .21);
-      g.save(); g.translate(a.x + L.dx * d * push, a.y + L.dy * d * push);
+      g.save(); if (locked[L.shape] && !lit) g.globalAlpha = carry ? .55 : .4; g.translate(a.x + L.dx * d * push, a.y + L.dy * d * push);
       g.fillStyle = lit ? '#ffd23e' : carry ? '#0f8f88' : '#9fd3c8'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
       g.lineWidth = P * .065; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = lit ? '#4a2b00' : carry ? '#fff' : '#0a6d69'; g.beginPath();
       if (bad) { g.moveTo(-z, -z); g.lineTo(z, z); g.moveTo(z, -z); g.lineTo(-z, z); }
@@ -666,9 +691,9 @@ function carry(dt) {
 }
 function aim() { // nearest entry to the point between the finger and the jelly, with a little stickiness
   const f = press, x = f.fx, y = f.fy - (f.touch ? Math.max(46, S * .85) / 2 : 0); let near = P * 1.1, best = null;
-  if (f.moved && Math.hypot(f.fx - handX, f.fy - handY) > 52) board.lines.forEach((L, l) => { for (const d of [1, -1]) if (open(l, d)) { const a = arrow(l, d), r = Math.hypot(a.x - x, a.y - y) - (f.l === l && f.d === d ? P * .18 : 0); if (r < near) { near = r; best = [l, d]; } } });
+  if (f.moved && Math.hypot(f.fx - handX, f.fy - handY) > 52) board.lines.forEach((L, l) => { for (const d of [1, -1]) if (open(l, d) && !(locked[L.shape] && cells[L.full[0]].k === hand.k)) { const a = arrow(l, d), r = Math.hypot(a.x - x, a.y - y) * (locked[L.shape] ? 1.5 : 1) - (f.l === l && f.d === d ? P * .18 : 0); if (r < near) { near = r; best = [l, d]; } } });
   const [l, d] = best || [-1, 0]; if (l === f.l && d === f.d) return;
-  f.l = l; f.d = d; if (l >= 0) { sfx.touch(); buzz(5); if (asleep(l, d)) dozers.forEach(z => { if (z.l === l && z.d === d) z.v = -4; }); }
+  f.l = l; f.d = d; if (l >= 0) { sfx.touch(); buzz(5); if (locked[board.lines[l].shape]) { stick(2); board.shapes[board.lines[l].shape].forEach(c => cells[c].v += 4); } if (asleep(l, d)) dozers.forEach(z => { if (z.l === l && z.d === d) z.v = -4; }); }
 }
 function frame(now) {
   const dt = clamp((now - (frame.t || now - 16)) / 1000, .001, .034); frame.t = now;
@@ -689,7 +714,7 @@ function frame(now) {
     for (const c of L.cells) { const f = c === last ? (press.grab ? 2.5 : 1.9) : 1; shift[c].x += L.dx * L.x * f; shift[c].y += L.dy * L.x * f; }
   });
   cells.forEach(p => step(p, now, dt));
-  for (const L of board.lines) if (!merge[L.shape]) for (let i = 1; i < L.full.length; i++) { // equal neighbours stick together
+  for (const L of board.lines) if (!merge[L.shape] || peek(L.shape)) for (let i = 1; i < L.full.length; i++) { // equal neighbours stick together
     const c0 = L.full[i - 1], c1 = L.full[i], a = cells[c0], b = cells[c1], x = b.x - a.x, y = b.y - a.y;
     if (a.k !== b.k || Math.abs(x * L.dy + y * L.dx) > 3 || Math.abs(x + y) > P * 1.12) continue;
     g.fillStyle = COLOURS[a.k][1]; const X = a.x + shift[c0].x, Y = a.y + shift[c0].y, U = b.x + shift[c1].x, V = b.y + shift[c1].y; g.beginPath();
@@ -697,7 +722,7 @@ function frame(now) {
     g.fill();
   }
   board.shapes.forEach((own, i) => {
-    if (!merge[i]) return own.forEach(c => { const p = cells[c]; p.q.length && p.q[0].cx !== undefined && p.q[0].x0 !== undefined ? flying.push(p) : draw(p, shift[c].x, shift[c].y); });
+    if (!merge[i] || peek(i)) return own.forEach(c => { const p = cells[c]; p.q.length && p.q[0].cx !== undefined && p.q[0].x0 !== undefined ? flying.push(p) : draw(p, shift[c].x, shift[c].y); });
     const u = (now - merge[i]) / 1000, w = Math.exp(-7 * u) * Math.sin(u * 24) * (CALM ? 0 : .13), s = melted(i, cells[own[0]].k);
     g.save(); g.translate(s.x, s.y); g.scale(1 + w * .6, 1 - w); g.drawImage(s.o, -s.w / 2, -s.h / 2, s.w, s.h);
     if (u < .6 && !CALM) { // a band of light runs over the new jelly
@@ -751,8 +776,8 @@ cv.addEventListener('pointerup', e => {
 cv.addEventListener('pointercancel', () => { if (press && press.grab) home(); press = null; });
 addEventListener('keydown', e => {
   const n = board.lines.length;
-  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { wake(); const s = e.key === 'ArrowUp' ? -1 : 1; for (let i = 0, l = sel < 0 && s < 0 ? 0 : sel; i < n; i++) { l = (l + s + n) % n; if (!locked[board.lines[l].shape]) { sel = l; break; } } }
-  else if (sel >= 0 && !e.repeat && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) push(sel, e.key === 'ArrowRight' ? 1 : -1);
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { wake(); const s = e.key === 'ArrowUp' ? -1 : 1; for (let i = 0, l = sel < 0 && s < 0 ? 0 : sel; i < n; i++) { l = (l + s + n) % n; sel = l; break; } }
+  else if (sel >= 0 && !e.repeat && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) push(sel, e.key === 'ArrowRight' ? 1 : -1, locked[board.lines[sel].shape]);
   else return; e.preventDefault();
 });
 $('undo').onclick = () => { wake(); if (over || !undos || !hist.length || performance.now() < busy) return; undos--; queue = []; warn = null; unpush(); };
@@ -764,6 +789,6 @@ addEventListener('resize', layout);
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 $('snd').setAttribute('aria-pressed', !muted); start(clamp(+saved.last || 0, 0, LEVELS.length - 1)); requestAnimationFrame(frame);
-window.game = { get wishes() { return wishes; }, set fails(n) { fails = n; }, guest, jelly, get state() { return { lvl, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, get best() { return LEVELS.map(L => { const b = build(L); return [L.best, Solver.table(b.start, b).get(b.start.join(''))]; }); }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
+window.game = { get woken() { return woken; }, get wishes() { return wishes; }, set fails(n) { fails = n; }, guest, jelly, get state() { return { lvl, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, get best() { return LEVELS.map(L => { const b = build(L); return [L.best, Solver.table(b.start, b).get(b.start)]; }); }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
 }
 </script></body></html>

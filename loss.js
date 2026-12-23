@@ -21,12 +21,13 @@ const { chromium } = require('playwright-core'), OUT = process.env.OUT || '/tmp'
     await page.waitForTimeout(1300); const text = await page.textContent('#sp'); if (/Az kal/.test(text)) { dead++; if (dead < 3) await page.screenshot({ path: `${OUT}/loss${part}${dead}.png` }); }
     const asked = await page.isVisible('#ask'); if (asked) { offers.push(l + 1); await page.waitForTimeout(300); await page.screenshot({ path: `${OUT}/ask${l + 1}.png` }); await page.click('#ask'); await page.waitForTimeout(500); await page.screenshot({ path: `${OUT}/pic${l + 1}.png` }); }
     await page.click('#b1'); await page.waitForFunction(() => !game.state.over, null, { timeout: 9000 }); await page.waitForTimeout(350);
-    const r = await page.evaluate(() => [Solver.table(game.board.start, game.board).get(game.state.s), game.state.moves, document.getElementById('said').textContent]);
+    const r = await page.evaluate(() => [Solver.table(game.board.start, game.board).get([...game.state.s].map(Number), game.woken), game.state.moves, document.getElementById('said').textContent]);
     if (/Az kal/.test(text)) { says.add('   > ' + r[2]); if (dead < 3) await page.screenshot({ path: `${OUT}/back${part}${dead}.png` }); }
     if (!(r[0] <= r[1])) bad.push([l + 1, ...r]);
     // following the picture must be possible within the moves left
-    const kept = await page.evaluate(() => { const b = game.board, T = b.table; let edge = [game.state.s], seen = new Set(edge); for (let left = game.state.moves; left >= 0; left--) { const next = []; for (const k of edge) { const a = [...k].map(Number); if (b.shapes.every(c => Solver.isDone(a, c)) && game.wishes.every(([i, c]) => a[b.shapes[i][0]] === c)) return true;
-      for (const q of b.lines) for (const d of [1, -1]) { if ((q.end && q.end !== d) || Solver.isDone(a, b.shapes[q.shape]) || (q.nap.includes(d) && !b.shapes.some(x => Solver.isDone(a, x)))) continue; const n = Solver.push(a, d === 1 ? q.cells : [...q.cells].reverse()), j = n.join(''); if (T.has(j) && !seen.has(j)) { seen.add(j); next.push(j); } } } edge = next; } return false; });
+    const kept = await page.evaluate(() => { const b = game.board; let edge = [[[...game.state.s].map(Number), game.woken]]; const seen = new Set();
+      for (let left = game.state.moves; left >= 0; left--) { const next = []; for (const [a, was] of edge) { const w = was || b.shapes.some(x => Solver.isDone(a, x)); if (b.shapes.every(c => Solver.isDone(a, c)) && game.wishes.every(([i, c]) => a[b.shapes[i][0]] === c)) return true;
+        for (const q of b.lines) for (const d of [1, -1]) { if ((q.end && q.end !== d) || (q.nap.includes(d) && !w)) continue; const n = Solver.push(a, d === 1 ? q.cells : [...q.cells].reverse()), j = n.join('') + w; if (b.table.get(n, w) < left && !seen.has(j)) { seen.add(j); next.push([n, w]); } } } edge = next; } return false; });
     if (!kept) bad.push([l + 1, 'picture cannot be followed']);
   }
   console.log('losses', losses, 'wrong shape closed', dead, 'bad rewinds', bad, 'errors', errors, 'button on', offers.join(' '), '\n' + [...says].join('\n')); await b.close();
