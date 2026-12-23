@@ -1,6 +1,6 @@
-# public/ is committed ready-built, so Netlify only has to serve it.
+# docs/ is committed ready-built, so Netlify only has to serve it.
 [build]
-  publish = "public"
+  publish = "docs"
 
 [[headers]]
   for = "/*"
