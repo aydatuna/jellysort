@@ -1,71 +1,67 @@
-// A board is an array of colours, one per cell; the last entry is the piece in the hand.
-// A line is an ordered list of cells. Pushing it from one end moves every piece one cell on and drops the far one into the hand.
-// Pinned cells are left out of the lines, so pieces pass over them. An entry can be missing (end) or blocked by a sleeper (nap)
-// until any shape has been finished once. A finished shape can be pushed open again, so no board is ever a dead end.
+// Reads an order and finds short ways to finish it.
+// An order is drawn as a map: one letter per cell, the letter says which fruit that cell wants (s strawberry, l lemon, b blueberry, p pear, g grapes),
+// '.' is empty, '/' starts the next row, '|' starts the next row after a gap. Touching cells with the same letter are one mould.
+// `jelly` has the same shape and says what lies there at the start; a capital letter is held by a toothpick.
+// Every run of two or more touching cells in a row or column is a line: r0, r1.. and c0, c1.. (a second run in the same row is r0b, then r0c).
+// `lines` changes them: '-c1' takes one away, 'r0>' can only be pushed forwards, 'r0<' only backwards.
 const Solver = (() => {
-  const push = (s, cells) => { const a = s.slice(); let h = s[s.length - 1]; for (const c of cells) { const t = a[c]; a[c] = h; h = t; } a[a.length - 1] = h; return a; };
-  const isDone = (s, shape) => shape.every(c => s[c] === s[shape[0]]);
-  // Fewest moves to finish from every board, found by walking backwards from all finished ones. Boards are numbers in base "how many colours";
-  // the second half of the array is for boards where the sleepers are awake.
-  function table(start, { shapes, lines, pins }) {
-    const colours = [...new Set(start)], C = colours.length, n = start.length, half = C ** n, dist = new Uint8Array(half * 2).fill(255);
-    const pow = start.map((_, i) => C ** i), code = s => { let k = 0; for (let i = 0; i < n; i++) k += s[i] * pow[i]; return k; };
-    const from = start.map(c => colours.indexOf(c)), count = s => colours.map((_, c) => s.filter(x => x === c).length).join();
-    const back = lines.flatMap(l => [1, -1].filter(d => !l.end || l.end === d).map(d => ({ cells: d === 1 ? [...l.cells].reverse() : l.cells, nap: l.nap.includes(d) })));
-    const done = s => { for (const q of shapes) { let i = 1; while (i < q.length && s[q[i]] === s[q[0]]) i++; if (i === q.length) return true; } return false; };
-    let edge = [];
-    const paint = (i, s) => { // every way to give each shape one colour
-      if (i < shapes.length) { for (let c = 0; c < C; c++) { shapes[i].forEach(x => s[x] = c); paint(i + 1, s); } return; }
-      for (let c = 0; c < C; c++) { s[n - 1] = c; if (pins.every(x => s[x] === from[x]) && count(s) === count(from)) { const k = code(s) + half; dist[k] = 0; edge.push(k); } }
-    };
-    paint(0, Array(n).fill(0));
-    const a = Array(n), s = Array(n);
-    for (let d = 1; edge.length; d++) {
-      const next = [], add = k => { if (dist[k] === 255) { dist[k] = d; next.push(k); } };
-      for (const k0 of edge) {
-        const awake = k0 >= half; let k = awake ? k0 - half : k0; for (let i = 0; i < n; i++) { a[i] = k % C; k = (k - a[i]) / C; }
-        const wakes = awake && done(a);
-        for (const m of back) {
-          for (let i = 0; i < n; i++) s[i] = a[i];
-          let h = s[n - 1]; for (const c of m.cells) { const t = s[c]; s[c] = h; h = t; } s[n - 1] = h;
-          const p = code(s); if (awake) add(p + half);
-          if (!m.nap && (!awake || wakes) && !done(s)) add(p); // the same push made while someone was still asleep
-        }
-      }
-      edge = next;
-    }
-    return { get: (b, awake) => dist[code(b.map(c => colours.indexOf(c))) + (awake || done(b) ? half : 0)] };
+  const FRUIT = 'slbpg';
+  function read(L) {
+    const blocks = L.map.split('|').map(b => b.split('/')), fill = L.jelly.split('|').map(b => b.split('/')), note = {};
+    for (const w of (L.lines || '').split(' ').filter(Boolean)) w[0] === '-' ? note[w.slice(1)] = 0 : note[w.slice(0, -1)] = w.slice(-1) === '>' ? 1 : -1;
+    const b = { at: [], goal: [], start: [], pins: [], lines: [], shapes: [] }, wide = Math.max(...blocks.flat().map(r => r.length)), marks = [];
+    let row = 0, low = 0;
+    blocks.forEach((rows, k) => {
+      const id = {}, first = b.at.length, own = [];
+      rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '.') return; const n = b.at.length, j = fill[k][y][x]; id[[x, y]] = n; b.at.push([x, y]); b.goal.push(FRUIT.indexOf(c)); b.start.push(FRUIT.indexOf(j.toLowerCase())); if (j !== j.toLowerCase()) b.pins.push(n); }));
+      const W = Math.max(...rows.map(r => r.length)), H = rows.length;
+      const runs = (name, list, dx, dy) => { let cur = [], nth = 0; for (const p of [...list, null]) { const c = p && id[p]; if (c !== undefined && p) { cur.push(c); continue; }
+        if (cur.length > 1) { const full = name + ['', 'b', 'c', 'd'][nth++], end = note[full]; if (end !== 0) own.push({ name: full, full: cur, end: end || 0, dx, dy }); } cur = []; } };
+      rows.forEach((_, y) => runs('r' + (row + y), Array.from({ length: W }, (_, x) => [x, y]), 1, 0));
+      for (let x = 0; x < W; x++) runs('c' + x + (k ? "'".repeat(k) : ''), Array.from({ length: H }, (_, y) => [x, y]), 0, 1);
+      // moulds: touching cells that want the same fruit
+      const seen = new Set(); for (let c = first; c < b.at.length; c++) { if (seen.has(c)) continue; const m = [c]; seen.add(c); for (const a of m) { const [x, y] = b.at[a]; for (const q of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { const n = id[q]; if (n !== undefined && !seen.has(n) && b.goal[n] === b.goal[c]) { seen.add(n); m.push(n); } } } b.shapes.push(m.sort((p, q) => p - q)); }
+      // place the block under the last one, as close as the arrows allow
+      const ends = own.flatMap(l => [0, 1].map(e => { const [x, y] = b.at[l.full[e ? l.full.length - 1 : 0]], s = e ? .81 : -.81; return [x + l.dx * s, y + l.dy * s]; })), mid = (wide - W) / 2; let best = [0, 0, 0];
+      if (k) { best = null; for (const sx of [0, .5, -.5, 1, -1]) for (let y = low + 1.18; y < low + 3; y += .02) {
+        const x = mid + sx, near = marks.some(m => ends.some(e => Math.hypot(e[0] + x - m[0], e[1] + y - m[1]) < .88)) || marks.some(m => b.at.slice(first).some(a => Math.abs(a[0] + x - m[0]) < .8 && Math.abs(a[1] + y - m[1]) < .78)) || ends.some(e => b.at.slice(0, first).some(a => Math.abs(e[0] + x - a[0]) < .8 && Math.abs(e[1] + y - a[1]) < .78));
+        if (!near) { const cost = y + Math.abs(sx) * .25; if (!best || cost < best[2] - .001) best = [x, y, cost]; break; } } }
+      else best = [mid, 0, 0];
+      for (let c = first; c < b.at.length; c++) { b.at[c][0] += best[0]; b.at[c][1] += best[1]; } ends.forEach(e => marks.push([e[0] + best[0], e[1] + best[1]]));
+      b.lines.push(...own); row += H; low = best[1] + H - 1;
+    });
+    const left = Math.min(...b.at.map(a => a[0])); b.at.forEach(a => { a[0] = Math.round((a[0] - left) * 100) / 100; a[1] = Math.round(a[1] * 100) / 100; });
+    b.lines.forEach(l => { l.cells = l.full.filter(c => !b.pins.includes(c)); l.shapes = b.shapes.flatMap((m, i) => l.full.some(c => m.includes(c)) ? [i] : []); });
+    b.start.push(FRUIT.indexOf(L.hand)); b.marks = marks; return b;
   }
-  // Big boards have too many positions to list, so look for a short way by keeping only the most promising boards at every step.
-  // The count it finds can always be played; it may be a move or two above the very shortest.
-  function search(start, { shapes, lines, pins }, awake, limit = 60, width = 140) {
-    const n = start.length, left = {}; start.forEach(c => left[c] = (left[c] || 0) + 1); const colours = Object.keys(left).map(Number);
-    const at = Array(n).fill(-1); shapes.forEach((q, i) => q.forEach(c => at[c] = i));
-    let goals = []; // which colour each shape could end up in
-    const go = (i, goal, wrong) => {
-      if (i === shapes.length) { goals.push({ goal, wrong }); return; }
-      for (const c of colours) if (left[c] >= shapes[i].length && pins.every(p => at[p] !== i || start[p] === c)) {
-        left[c] -= shapes[i].length; go(i + 1, [...goal, c], wrong + shapes[i].filter(x => start[x] !== c).length); left[c] += shapes[i].length;
-      }
-    };
-    go(0, [], 0); goals = goals.sort((a, b) => a.wrong - b.wrong).slice(0, 24).map(g => g.goal);
-    const moves = lines.flatMap((l, i) => [1, -1].filter(d => !l.end || l.end === d).map(d => ({ hit: [i, d], cells: d === 1 ? l.cells : [...l.cells].reverse(), nap: l.nap.includes(d) })));
-    let edge = [{ s: start, w: awake || shapes.some(q => isDone(start, q)), wrong: goals.map(g => start.reduce((k, c, i) => k + (at[i] >= 0 && g[at[i]] !== c ? 1 : 0), 0)) }];
-    if (edge[0].wrong.includes(0)) return { moves: 0, end: start, way: [] };
+  // The last entry of a board is the piece in the hand. Pushing a line moves every piece one cell on and drops the far one into the hand; pinned cells are passed over.
+  const push = (s, cells) => { const a = s.slice(); let h = s[s.length - 1]; for (const c of cells) { const t = a[c]; a[c] = h; h = t; } a[a.length - 1] = h; return a; };
+  const isDone = (s, shape, goal) => shape.every(c => s[c] === goal[c]);
+  const ways = b => b.lines.flatMap((l, i) => [1, -1].filter(d => !l.end || l.end === d).map(d => ({ hit: [i, d], cells: d === 1 ? l.cells : [...l.cells].reverse() })));
+  // how many different boards there are: decides between the exact answer and the quick one
+  const size = b => { const n = {}; let k = 1, i = 0; for (const c of b.start) { n[c] = (n[c] || 0) + 1; k *= ++i / n[c]; } return k; };
+  // Fewest moves from every board, walking backwards from the finished one.
+  function table(b) {
+    const n = b.start.length, C = 5, spare = b.start.slice(); b.goal.forEach(g => spare.splice(spare.indexOf(g), 1));
+    const code = s => { let k = 0; for (let i = 0; i < n; i++) k = k * C + s[i]; return k; }, end = [...b.goal, spare[0]], dist = new Map([[code(end), 0]]), back = ways(b).map(w => [...w.cells].reverse());
+    let edge = [end]; for (let d = 1; edge.length; d++) { const next = []; for (const s of edge) for (const m of back) { const a = push(s, m), k = code(a); if (!dist.has(k)) { dist.set(k, d); next.push(a); } } edge = next; }
+    return { get: s => { const d = dist.get(code(s)); return d === undefined ? Infinity : d; } };
+  }
+  // Too many boards to list: keep only the most promising ones at every step. What it finds can always be played, it may just not be the very shortest.
+  function search(b, start, limit = 60, width = 140) {
+    const moves = ways(b), wrong = s => b.goal.reduce((k, g, c) => k + (s[c] !== g), 0); let edge = [{ s: start, wrong: wrong(start) }]; if (!edge[0].wrong) return { moves: 0, way: [] };
     const seen = new Set([start.join('')]);
     for (let d = 1; d <= limit && edge.length; d++) {
       const next = [];
       for (const e of edge) for (const m of moves) {
-        if (m.nap && !e.w) continue;
-        const s = push(e.s, m.cells), key = s.join(''); if (seen.has(key)) continue; seen.add(key);
-        const wrong = goals.map((g, i) => { let k = e.wrong[i]; for (const c of m.cells) { const want = g[at[c]]; k += (s[c] !== want) - (e.s[c] !== want); } return k; }), low = Math.min(...wrong);
-        if (!low) { const way = [m.hit]; for (let u = e; u.up; u = u.up) way.unshift(u.hit); return { moves: d, end: s, way }; }
-        next.push({ s, up: e, hit: m.hit, w: e.w || shapes.some(q => isDone(s, q)), wrong, low: low + (wrong.filter(k => k === low).length > 1 ? -.1 : 0) });
+        const s = push(e.s, m.cells), key = s.join(''); if (seen.has(key)) continue; seen.add(key); const w = wrong(s);
+        if (!w) { const way = [m.hit]; for (let u = e; u.up; u = u.up) way.unshift(u.hit); return { moves: d, way }; }
+        next.push({ s, up: e, hit: m.hit, wrong: w });
       }
-      edge = next.sort((a, b) => a.low - b.low).slice(0, width);
+      edge = next.sort((a, c) => a.wrong - c.wrong).slice(0, width);
     }
-    return { moves: Infinity, end: null, way: null };
+    return { moves: Infinity, way: null };
   }
-  return { push, isDone, table, search };
+  return { FRUIT, read, push, isDone, ways, size, table, search };
 })();
 if (typeof module !== 'undefined') module.exports = Solver;
