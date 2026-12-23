@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>JellySort</title>
+<meta name="claude:search" content="JellySort, a mobile sort puzzle prototype. Small jelly customers wait for their order while the player pushes a glossy jelly piece into one end of a line and catches the piece that pops out of the other end. Lines cross and share pieces, and each cross, frame or bar must become one colour. Mint moulds on a turquoise ground, Turkish text, sound.">
+<style>
+/*FONTS*/
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:#0f8f88;color:#fff;font:600 17px/1.3 "Baloo 2",system-ui,sans-serif;user-select:none;-webkit-user-select:none;touch-action:none}
+canvas{position:fixed;top:0;right:0;bottom:0;left:0;width:100%;height:100%;touch-action:none}
+.ui{position:fixed;top:0;right:0;bottom:0;left:0;max-width:520px;margin:auto;pointer-events:none;
+ padding:calc(env(safe-area-inset-top) + 12px) 18px calc(env(safe-area-inset-bottom) + 18px)}
+.ui button,.sheet button{pointer-events:auto;font:inherit;border:0;cursor:pointer}
+header{display:flex;justify-content:space-between;align-items:flex-start}
+h1{margin:0;font-size:26px;font-weight:800;line-height:1.1}
+.t{display:flex;align-items:center;gap:8px;white-space:nowrap}
+#tag{font-size:15px;padding:1px 10px;border-radius:9px;background:#0a6d69}
+#tag.hard{background:#ffd23e;color:#4a2b00}
+.moves{text-align:center;line-height:1}
+#n{display:block;font-size:50px;font-weight:800;line-height:.95;font-variant-numeric:tabular-nums}
+#n.low{color:#ffd23e}
+.moves span{font-size:15px}
+#pips{display:flex;margin:-4px 0 0 -6px}
+#pips button{width:25px;height:44px;background:none;padding:0;display:grid;place-items:center}
+#pips i{width:12px;height:12px;border-radius:6px;background:#0a6d69}
+#pips .won i{background:#fff}#pips .on i{width:20px;background:#ffd23e}
+#tip{position:absolute;max-width:min(270px,68vw);padding:8px 15px 7px;border-radius:18px;background:#f0fffb;color:#123c46;font-size:16.5px;line-height:1.2;text-wrap:balance;transform-origin:0 80%;transition:opacity .2s,transform .35s cubic-bezier(.3,1.6,.5,1)}
+#tip::before{content:"";position:absolute;left:-7px;bottom:13px;border:8px solid transparent;border-right-color:#f0fffb;border-left:0}
+#tip.off{opacity:0;transform:scale(.6)}
+.tools{position:absolute;left:18px;right:18px;bottom:calc(env(safe-area-inset-bottom) + 34px);display:flex;justify-content:space-between}
+.tools button,#snd{background:#0a6d69;color:#fff;border-radius:18px;min-width:76px;height:60px;font-size:15px;line-height:1.1}
+.tools button b{display:block;font-size:17px;font-weight:700}
+.tools button:active,.sheet button:active{transform:scale(.94)}
+.tools button:disabled{opacity:.4}
+#snd{white-space:nowrap;min-width:0;height:44px;padding:0 14px}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:auto;background:#fff;color:#1d2f4a;border-radius:30px 30px 0 0;
+ padding:24px 24px calc(env(safe-area-inset-bottom) + 24px);text-align:center;transform:translateY(105%);visibility:hidden;transition:transform .42s cubic-bezier(.2,1.25,.35,1),visibility 0s .42s}
+.sheet.up{transform:none;visibility:visible;transition-delay:0s}
+.sheet::after{content:"";position:absolute;left:0;right:0;top:99%;height:60px;background:#fff}
+.sheet h2{margin:0;font-size:30px;font-weight:800;line-height:1.1}
+.sheet p{margin:8px auto 18px;max-width:22em;text-wrap:balance}
+.sheet button{display:block;width:100%;min-height:58px;border-radius:20px;font-size:20px;font-weight:700;background:#e92c5f;color:#fff}
+.sheet #b2{background:none;color:#1d2f4a;font-size:17px;min-height:48px;margin-top:4px}
+button:focus-visible{outline:3px solid #ffd23e;outline-offset:2px}
+</style></head><body>
+<canvas id="c" aria-label="Oyun tahtası. Yukarı ve aşağı ok sırayı seçer, sağ ok baştan, sol ok sondan iter."></canvas>
+<div class="ui">
+ <header><div><div class="t"><h1 id="lv"></h1><span id="tag"></span></div><div id="pips"></div></div>
+ <button id="snd" aria-pressed="true" aria-label="Ses">Ses açık</button>
+ <div class="moves"><b id="n" aria-live="polite"></b><span>hamle</span></div></header>
+ <div id="tip"></div>
+ <div class="tools"><button id="undo"></button><button id="again"><b>Baştan</b>başla</button></div>
+</div>
+<div class="sheet" id="sheet" role="dialog" aria-labelledby="sh"><h2 id="sh"></h2><p id="sp"></p><button id="b1"></button><button id="b2"></button></div>
+<script>
+/*SOLVER*/
+</script>
+<script>
+// iOS 15 and older have no roundRect
+if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2); this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + h, r); this.arcTo(x + w, y + h, x, y + h, r); this.arcTo(x, y + h, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath();
+};
+{
+// ---------- levels ----------
+// Each shape sits at x, y (in cells) and lists its pieces cell by cell. best: fewest possible moves; moves = best + breathing room.
+const SHAPES = { // cells as [x, y], lines as cell numbers
+  bar: { cells: [[0, 0], [1, 0], [2, 0]], lines: [[0, 1, 2]] },
+  cross: { cells: [[0, 1], [1, 1], [2, 1], [1, 0], [1, 2]], lines: [[0, 1, 2], [3, 1, 4]] },
+  frame: { cells: [[0, 0], [1, 0], [2, 0], [0, 1], [2, 1], [0, 2], [1, 2], [2, 2]], lines: [[0, 1, 2], [2, 4, 7], [5, 6, 7], [0, 3, 5]] },
+};
+const LEVELS = [ // one new idea per level; no move limit until the idea of pushing has settled
+  { shapes: [['bar', 0, 0, '001']], hand: 0, best: 1, tag: 'Kolay', tip: 'Bir jöle lütfen! Elindekini oktan it.' },
+  { shapes: [['bar', 0, 0, '001'], ['bar', 0, 1.2, '112'], ['bar', 0, 2.4, '220']], hand: 0, best: 3, tag: 'Kolay', tip: 'Çıkan jöle eline gelir. Her kalıp tek renk olsun.' },
+  { shapes: [['cross', 0, 0, '01000']], hand: 0, best: 2, tag: 'Kolay', tip: 'Ortadaki jöle iki sıraya birden ait.' },
+  { shapes: [['cross', 0, 0, '01000'], ['bar', 0, 3.9, '101']], hand: 0, best: 4, moves: 9, tag: 'Kolay', tip: 'Hamlelerin sayılı ama acele yok, beklerim.' },
+  { shapes: [['cross', 0, 0, '10100'], ['cross', 1.95, 2.95, '01011']], hand: 0, best: 6, moves: 10, tag: 'Orta' },
+  { shapes: [['cross', 0, 0, '10100'], ['bar', 0, 3.85, '010'], ['bar', 0, 5.05, '202']], hand: 2, best: 8, moves: 12, tag: 'Orta' },
+  { shapes: [['frame', 0, 0, '01000010'], ['frame', 0, 4.22, '11100111']], hand: 0, best: 8, moves: 12, tag: 'Zor' },
+];
+const COLOURS = [ // light, base, deep, inner glow
+  ['#ff7d9d', '#ee2a5f', '#b70d43', '#ff9fae'],
+  ['#ffe56b', '#ffbe0b', '#e08700', '#fff3a0'],
+  ['#7c93ff', '#3d52e6', '#2430a8', '#a3c3ff'],
+  ['#b2ea5c', '#62bd1c', '#36870b', '#e2ff9a'],
+  ['#d590ff', '#9a3fe0', '#6a1ba8', '#efc2ff'],
+];
+const PRESENT = 130, RETURN = 250, CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = id => document.getElementById(id), cv = $('c'), g = cv.getContext('2d');
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const easeOut = u => 1 - (1 - u) ** 3, easeIn = u => u * u, back = u => 1 + 2.4 * (u - 1) ** 3 + 1.4 * (u - 1) ** 2;
+
+let W, H, dpr, P, S, ox, oy, handX, handY; // layout
+let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, over, warn, busy = 0, queue = [], press = null, sel = -1, nudge = 0;
+let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, won = new Set(), muted = false, dishKick = 0, run = 0;
+
+// ---------- sound (all synthesised) ----------
+let ac, out;
+function wake() {
+  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = .55; const c = ac.createDynamicsCompressor(); out.connect(c); c.connect(ac.destination); } catch { return; } }
+  if (ac.state !== 'running') ac.resume();
+}
+function tone(f0, f1, len, vol, type = 'sine', when = 0) {
+  if (!ac || muted) return;
+  const t = ac.currentTime + when, o = ac.createOscillator(), a = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
+  a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(vol, t + .006); a.gain.exponentialRampToValueAtTime(.0001, t + len);
+  o.connect(a); a.connect(out); o.start(t); o.stop(t + len + .02);
+}
+// wet, sticky contact: a short smear of filtered noise that opens and closes, a soft low body, and a tiny release at the end
+let hiss;
+function stick(n, when = 0) {
+  if (!ac || muted) return;
+  if (!hiss) { hiss = ac.createBuffer(1, ac.sampleRate * .3, ac.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const t = ac.currentTime + when, len = .1 + n * .025, src = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain();
+  src.buffer = hiss; f.type = 'bandpass'; f.Q.value = 4.5;
+  f.frequency.setValueAtTime(420, t); f.frequency.exponentialRampToValueAtTime(1500, t + len * .35); f.frequency.exponentialRampToValueAtTime(320, t + len);
+  a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(2, t + len * .22); a.gain.exponentialRampToValueAtTime(.45, t + len * .5); a.gain.exponentialRampToValueAtTime(1.4, t + len * .68); a.gain.exponentialRampToValueAtTime(.0001, t + len);
+  src.connect(f); f.connect(a); a.connect(out); src.start(t); src.stop(t + len + .02);
+  tone(165, 88, len, .4, 'sine', when); tone(430, 760, .035, .1, 'sine', when + len * .8);
+}
+const SCALE = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];
+const sfx = {
+  touch: () => tone(210, 250, .05, .12),
+  squish: () => { tone(190, 70, .13, .7); tone(520, 160, .05, .12, 'triangle'); },
+  pop: n => { tone(SCALE[n] * .55, SCALE[n], .07, .4); tone(SCALE[n], SCALE[n], .22, .16, 'triangle', .04); },
+  land: () => tone(260, 150, .08, .22),
+  merge: k => { stick(4); [0, 2, 4, 5, 7].forEach((n, i) => tone(SCALE[n] * (1 + k * .0595 * 2), SCALE[n] * (1 + k * .0595 * 2), .5, .24, 'triangle', .06 + i * .055)); },
+  win: () => [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone(f, f, .8, .24, 'triangle', i * .09); tone(f / 2, f / 2, .8, .16, 'sine', i * .09); }),
+  lose: () => { tone(300, 220, .3, .25, 'triangle'); tone(240, 150, .5, .25, 'triangle', .2); },
+  back: () => tone(330, 480, .07, .2),
+};
+const buzz = ms => { try { navigator.vibrate && !muted && navigator.vibrate(ms); } catch {} };
+
+// ---------- layout ----------
+function build(L) { // flat lists of cells, shapes and lines for one level
+  const b = { at: [], shapes: [], lines: [], start: [] };
+  for (const [kind, x, y, colours] of L.shapes) {
+    const o = b.at.length, S = SHAPES[kind];
+    b.shapes.push(S.cells.map((_, i) => o + i));
+    S.cells.forEach(([cx, cy], i) => { b.at.push([x + cx, y + cy]); b.start.push(+colours[i]); });
+    S.lines.forEach(l => { const [p, q] = [S.cells[l[0]], S.cells[l[1]]]; b.lines.push({ cells: l.map(i => o + i), shape: b.shapes.length - 1, dx: q[0] - p[0], dy: q[1] - p[1] }); });
+  }
+  b.start.push(L.hand);
+  b.w = Math.max(...b.at.map(a => a[0])); b.h = Math.max(...b.at.map(a => a[1]));
+  const reach = (row, dy) => b.lines.some(l => l.dy && b.at[l.cells[dy < 0 ? 0 : l.cells.length - 1]][1] === row) ? 1.2 : .68; // room for arrows above and below
+  b.up = reach(0, -1); b.down = reach(b.h, 1); return b;
+}
+const pos = c => ({ x: ox + board.at[c][0] * P, y: oy + board.at[c][1] * P });
+// d = 1 pushes from the first cell towards the last, d = -1 the other way
+const ordered = (l, d) => d === 1 ? board.lines[l].cells : [...board.lines[l].cells].reverse();
+const beside = (l, d, far) => { const L = board.lines[l], p = pos(ordered(l, d)[0]); return { x: p.x - L.dx * d * P * far, y: p.y - L.dy * d * P * far }; };
+const arrow = (l, d) => beside(l, d, .86), mouth = (l, d) => beside(l, d, 1);
+function layout() {
+  W = innerWidth; H = innerHeight; dpr = Math.min(3, devicePixelRatio || 1);
+  cv.width = W * dpr; cv.height = H * dpr;
+  if (!cells) return;
+  const low = $('undo').getBoundingClientRect().bottom, head = document.querySelector('header').getBoundingClientRect().bottom;
+  const y0 = head + 66, room = low - 138 - y0, tall = board.h + board.up + board.down + .3;
+  P = Math.min((Math.min(W, 500) - 20) / (board.w + 2.54), room / tall, 84); S = P * .93;
+  ox = W / 2 - board.w * P / 2;
+  oy = y0 + (board.up + .1) * P + Math.max(0, room - tall * P) / 2;
+  handX = W / 2; handY = low - 54;
+  const lip = oy - (board.up + .1) * P; guest.x = ox - 1.27 * P + 58; guest.y = lip + 2;
+  $('tip').style.left = guest.x + 40 - Math.max(0, (W - 520) / 2) + 'px'; $('tip').style.maxWidth = Math.min(270, W / 2 + Math.min(W, 520) / 2 - guest.x - 50) + 'px'; $('tip').style.bottom = H - lip + 9 + 'px';
+  sprites.clear();
+  cells.forEach((p, c) => { p.q = []; Object.assign(p, pos(c)); });
+  hand.q = []; hand.x = handX; hand.y = handY;
+}
+
+// ---------- jelly art ----------
+const sprites = new Map();
+function shape(c, k, s) { // the flavour pressed into each jelly, one fruit per colour, so colour is never the only cue
+  const O = (x, y, r) => { c.moveTo((x + r) * s, y * s); c.arc(x * s, y * s, r * s, 0, 2 * Math.PI); c.closePath(); };
+  const M = (x, y) => c.moveTo(x * s, y * s), C = (...a) => c.bezierCurveTo(...a.map(v => v * s)), Q = (...a) => c.quadraticCurveTo(...a.map(v => v * s)), L = (x, y) => c.lineTo(x * s, y * s);
+  c.beginPath();
+  if (k === 0) { // strawberry: leaf crown, tapered body, seeds left open
+    M(0, -.62); C(.35, -.85, 1.05, -.7, 1, -.1); C(.95, .5, .4, 1.1, 0, 1.2); C(-.4, 1.1, -.95, .5, -1, -.1); C(-1.05, -.7, -.35, -.85, 0, -.62); c.closePath();
+    for (const [x, y] of [[-.48, -.12], [.48, -.12], [0, .12], [-.3, .48], [.3, .48]]) O(x, y, .12);
+    M(0, -.8); Q(-.35, -1.05, -.75, -.92); Q(-.5, -1.25, -.12, -1.12); L(0, -1.4); L(.12, -1.12); Q(.5, -1.25, .75, -.92); Q(.35, -1.05, 0, -.8); c.closePath();
+  } else if (k === 1) { // lemon slice: rind and six segments
+    O(0, 0, 1.15); O(0, 0, .95);
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, w = .4; M(Math.cos(a) * .2, Math.sin(a) * .2); L(Math.cos(a - w) * .78, Math.sin(a - w) * .78); c.arc(0, 0, .78 * s, a - w, a + w); c.closePath(); }
+  } else if (k === 2) { // blueberry with its soft crown
+    O(-.2, .15, .98); for (let i = 0; i < 40; i++) { const a = i * Math.PI / 20, r = .4 + .13 * Math.cos(5 * a), x = -.2 + Math.sin(a) * r, y = .1 - Math.cos(a) * r; i ? L(x, y) : M(x, y); } c.closePath(); O(-.2, .1, .15);
+    M(.55, -.72); C(.6, -1.2, 1, -1.35, 1.35, -1.25); C(1.35, -.85, 1.05, -.55, .55, -.72); c.closePath();
+  } else if (k === 3) { // pear with a leaf
+    M(0, -.85); C(.42, -.85, .42, -.4, .55, -.1); C(.75, .2, 1, .4, .95, .7); C(.88, 1.2, .3, 1.2, 0, 1.15); C(-.3, 1.2, -.88, 1.2, -.95, .7); C(-1, .4, -.75, .2, -.55, -.1); C(-.42, -.4, -.42, -.85, 0, -.85); c.closePath();
+    M(.08, -.98); C(.1, -1.4, .55, -1.5, .9, -1.35); C(.8, -1, .45, -.85, .08, -.98); c.closePath();
+  } else { // grapes
+    for (const [x, y] of [[-.72, -.3], [0, -.3], [.72, -.3], [-.36, .33], [.36, .33], [0, .96]]) O(x, y, .34);
+    M(-.05, -.75); C(0, -1.25, .45, -1.35, .85, -1.2); C(.75, -.85, .4, -.68, -.05, -.75); c.closePath();
+  }
+}
+function jelly(k, w) {
+  const id = k + '|' + Math.round(w);
+  if (sprites.has(id)) return sprites.get(id);
+  const h = S, m = h * .4, o = document.createElement('canvas');
+  o.width = (w + 2 * m) * dpr; o.height = (h + 2 * m) * dpr;
+  const c = o.getContext('2d'), [lt, base, deep, glow] = COLOURS[k], R = h * .36;
+  c.scale(dpr, dpr); c.translate(m, m);
+  const body = () => { c.beginPath(); c.roundRect(0, 0, w, h, R); };
+  // light passing through the jelly tints its own shadow
+  c.save(); c.shadowColor = base + '99'; c.shadowBlur = h * .2 * dpr; c.shadowOffsetY = h * .11 * dpr; c.fillStyle = base; body(); c.fill(); c.restore();
+  let f = c.createLinearGradient(0, 0, 0, h);
+  f.addColorStop(0, lt); f.addColorStop(.42, base); f.addColorStop(1, deep); c.fillStyle = f; body(); c.fill();
+  c.save(); body(); c.clip();
+  f = c.createRadialGradient(0, 0, 0, 0, 0, 1); f.addColorStop(0, glow); f.addColorStop(1, glow + '00');
+  c.save(); c.translate(w / 2, h * 1.02); c.scale(w * .5, h * .46); c.globalAlpha = .85; c.fillStyle = f; c.beginPath(); c.arc(0, 0, 1, 0, 7); c.fill(); c.restore();
+  c.lineWidth = h * .07; c.strokeStyle = deep + '66'; body(); c.stroke();
+  c.restore();
+  const n = Math.max(1, Math.round(w / P));
+  for (let i = 0; i < n; i++) {
+    c.save(); c.translate(w / 2 + (i - (n - 1) / 2) * P, h * .57);
+    c.translate(0, h * .025); shape(c, k, h * .2); c.fillStyle = glow + 'cc'; c.fill('evenodd');
+    c.translate(0, -h * .025); shape(c, k, h * .2); c.fillStyle = deep + 'd0'; c.fill('evenodd'); c.restore();
+  }
+  f = c.createLinearGradient(0, h * .06, 0, h * .34); f.addColorStop(0, 'rgba(255,255,255,.88)'); f.addColorStop(1, 'rgba(255,255,255,.05)');
+  c.fillStyle = f; c.beginPath(); c.roundRect(h * .14, h * .065, w - h * .28, h * .25, h * .125); c.fill();
+  c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.ellipse(w - h * .2, h * .78, h * .055, h * .035, -.7, 0, 7); c.fill();
+  const spr = { o, w: w + 2 * m, h: h + 2 * m }; sprites.set(id, spr); return spr;
+}
+// a finished shape: all its pieces melted into one jelly
+function melted(i, k) {
+  const id = 'shape' + i; if (sprites.has(id)) return sprites.get(id);
+  const own = board.shapes[i], pts = own.map(pos), has = (x, y) => own.some(c => Math.abs(board.at[c][0] - x) < .01 && Math.abs(board.at[c][1] - y) < .01);
+  const x0 = Math.min(...pts.map(p => p.x)) - S / 2, y0 = Math.min(...pts.map(p => p.y)) - S / 2, w = Math.max(...pts.map(p => p.x)) + S / 2 - x0, h = Math.max(...pts.map(p => p.y)) + S / 2 - y0;
+  const m = S * .4, o = document.createElement('canvas'), [lt, base, deep, glow] = COLOURS[k]; o.width = (w + 2 * m) * dpr; o.height = (h + 2 * m) * dpr;
+  const c = o.getContext('2d'); c.scale(dpr, dpr); c.translate(m - x0, m - y0);
+  const body = inset => { c.beginPath(); for (const l of board.lines) if (l.shape === i) { const a = pos(l.cells[0]), b = pos(l.cells[l.cells.length - 1]); c.roundRect(a.x - S / 2 + inset, a.y - S / 2 + inset, b.x - a.x + S - 2 * inset, b.y - a.y + S - 2 * inset, S * .36 - inset); } };
+  c.save(); c.shadowColor = base + '99'; c.shadowBlur = S * .2 * dpr; c.shadowOffsetY = S * .11 * dpr; c.fillStyle = deep; body(0); c.fill(); c.restore();
+  let f = c.createLinearGradient(0, y0, 0, y0 + h); f.addColorStop(0, lt); f.addColorStop(Math.min(.42, S * .42 / h), base); f.addColorStop(1, h > S * 1.5 ? base : deep); c.fillStyle = f; body(S * .035); c.fill();
+  c.save(); body(S * .035); c.clip();
+  for (const cell of own) { const p = pos(cell), [x, y] = board.at[cell]; if (has(x, y + 1)) continue; // light pools along every lower edge
+    f = c.createLinearGradient(0, p.y, 0, p.y + S / 2); f.addColorStop(0, glow + '00'); f.addColorStop(1, glow + '80'); c.fillStyle = f; c.fillRect(p.x - P / 2 - 1, p.y, P + 2, S / 2); }
+  c.restore();
+  for (const cell of own) { const p = pos(cell); c.save(); c.translate(p.x, p.y + S * .095); shape(c, k, S * .2); c.fillStyle = glow + 'cc'; c.fill('evenodd'); c.translate(0, -S * .025); shape(c, k, S * .2); c.fillStyle = deep + 'd0'; c.fill('evenodd'); c.restore(); }
+  for (const cell of own) { // gloss along every upper edge
+    const [x, y] = board.at[cell], open = X => has(X, y) && !has(X, y - 1); if (!open(x) || open(x - 1)) continue;
+    let n = 1; while (open(x + n)) n++; const p = pos(cell), t = p.y - S / 2;
+    f = c.createLinearGradient(0, t + S * .06, 0, t + S * .34); f.addColorStop(0, 'rgba(255,255,255,.88)'); f.addColorStop(1, 'rgba(255,255,255,.05)');
+    c.fillStyle = f; c.beginPath(); c.roundRect(p.x - S * .36, t + S * .065, (n - 1) * P + S * .72, S * .25, S * .125); c.fill();
+  }
+  const spr = { o, w: w + 2 * m, h: h + 2 * m, x: x0 + w / 2, y: y0 + h / 2, body }; sprites.set(id, spr); return spr;
+}
+function stamp(k, w, x, y, sx = 1, sy = 1, rot = 0) {
+  const s = jelly(k, w); g.save(); g.translate(x, y); g.rotate(rot); g.scale(sx, sy); g.drawImage(s.o, -s.w / 2, -s.h / 2, s.w, s.h); g.restore();
+}
+
+// ---------- pieces ----------
+const make = k => ({ k, x: 0, y: 0, q: [], sq: 0, v: 0, vx: 0, vy: 0, big: 1, z: 1 });
+const at = (t, fn) => events.push({ t, fn, run });
+function step(p, now, dt) {
+  const ox = p.x, oy = p.y;
+  while (p.q.length) {
+    const s = p.q[0];
+    if (now < s.t) break;
+    if (s.x0 === undefined) { s.x0 = p.x; s.y0 = p.y; }
+    const u = clamp((now - s.t) / s.dur, 0, 1), e = s.ease(u);
+    if (s.cx !== undefined) { const a = (1 - e) ** 2, b = 2 * e * (1 - e), c = e * e; p.x = a * s.x0 + b * s.cx + c * s.x; p.y = a * s.y0 + b * s.cy + c * s.y; }
+    else { p.x = s.x0 + (s.x - s.x0) * e; p.y = s.y0 + (s.y - s.y0) * e; }
+    if (u < 1) break;
+    p.q.shift();
+  }
+  for (let i = 0; i < 2; i++) { const h = dt / 2; p.v += (-620 * p.sq - 17 * p.v) * h; p.sq += p.v * h; } // jelly wobble
+  p.sq = clamp(p.sq, -.4, .4);
+  p.z += ((p === hand && !(p.q.length && p.q[0].cx === undefined) ? clamp(74 / S, 1, 1.5) : 1) - p.z) * Math.min(1, dt * 14);
+  p.vx = (p.x - ox) / dt; p.vy = (p.y - oy) / dt;
+}
+function draw(p, dx = 0, dy = 0) {
+  const sp = Math.hypot(p.vx, p.vy), st = CALM ? 0 : Math.min(.24, sp / 7500), a = st > .03 ? Math.atan2(p.vy, p.vx) : 0;
+  let sx = (1 + p.sq) * p.big * p.z, sy = (1 - p.sq) * p.big * p.z;
+  g.save(); g.translate(p.x + dx, p.y + dy); g.rotate(a); g.scale(1 + st, 1 - st * .8); g.rotate(-a); g.translate(-p.x, -p.y);
+  stamp(p.k, S, p.x, p.y, sx, sy); g.restore();
+}
+
+// ---------- rules ----------
+function start(n) {
+  lvl = n; run++; events = []; queue = []; bits = []; press = null; sel = -1; over = false; warn = null; busy = 0; mood('calm');
+  const L = LEVELS[n]; board = build(L);
+  cells = board.start.slice(0, -1).map(make); hand = make(L.hand);
+  hist = []; limit = L.moves || Infinity; undos = 3; locked = board.shapes.map(() => false); merge = board.shapes.map(() => 0);
+  board.lines.forEach(l => { l.x = l.v = 0; });
+  $('sheet').classList.remove('up'); $('tip').className = 'off'; if (L.tip) at(performance.now() + 520, () => say(L.tip)); hud(); layout();
+  const now = performance.now();
+  slide = { from: H, to: 0, t: now }; guest.hop = guest.hv = 0;
+  cells.forEach((p, c) => at(now + 330 + board.at[c][1] * 25, () => p.v = -4));
+  hand.y = H + 80; hand.q = [{ t: now + 330, dur: 380, x: handX, y: handY, ease: back }];
+}
+function leave(n) { // the finished tray is carried off, then the next one arrives
+  $('sheet').classList.remove('up'); slide = { from: 0, to: -H, t: performance.now() }; at(performance.now() + (CALM ? 0 : 300), () => start(n));
+}
+function hud() {
+  const L = LEVELS[lvl], left = limit === Infinity ? 0 : limit - hist.length;
+  $('lv').textContent = 'Sipariş ' + (lvl + 1); $('tag').textContent = L.tag; $('tag').className = L.tag === 'Zor' ? 'hard' : '';
+  if ($('n').textContent !== '' + left) { $('n').textContent = left; if (!CALM) $('n').animate([{ transform: 'scale(1.25)' }, { transform: 'none' }], { duration: 220, easing: 'ease-out' }); }
+  $('n').className = left <= 2 ? 'low' : '';
+  document.querySelector('.moves').style.visibility = limit === Infinity ? 'hidden' : ''; document.querySelector('.tools').style.visibility = lvl < 2 ? 'hidden' : '';
+  $('undo').innerHTML = `<b>Geri al</b>${undos} hak`; $('undo').disabled = !undos || !hist.length || over;
+  $('pips').innerHTML = LEVELS.map((_, i) => `<button data-i="${i}" aria-label="Seviye ${i + 1}" class="${i === lvl ? 'on' : won.has(i) ? 'won' : ''}"><i></i></button>`).join('');
+}
+const pairs = () => { let n = 0; for (const L of board.lines) for (let i = 1; i < L.cells.length; i++) if (cells[L.cells[i]].k === cells[L.cells[i - 1]].k) n++; return n; };
+const same = (list, k) => { let m = 0, n = 0; for (const c of list) { n = cells[c].k === k ? n + 1 : 0; m = Math.max(m, n); } return m; };
+// swing a piece between the dish and an entry, bowing out to the side when the entry is on top
+function bow(l, d, from, to) { const L = board.lines[l], m = mouth(l, d), top = L.dy && m.y < pos(ordered(l, d)[1]).y, side = m.x <= W / 2 + 1 ? -1 : 1;
+  return { cx: clamp(m.x + (L.dy ? side * P * (top ? 1.9 : .5) : 0), P * .4, W - P * .4), cy: (from.y + to.y) / 2 }; }
+function push(l, d) {
+  const L = board.lines[l]; if (over || locked[L.shape]) return;
+  const now = performance.now();
+  if (now < busy) { if (queue.length < 2) queue.push([l, d]); return; }
+  const list = ordered(l, d), h = hand, N = list.length, o = cells[list[N - 1]], touching = pairs();
+  for (let i = N - 1; i > 0; i--) cells[list[i]] = cells[list[i - 1]];
+  cells[list[0]] = h; hand = o;
+  hist.push({ l, d }); warn = null; busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) $('tip').className = 'off';
+  // 1. the held piece swings to the mouth of the line, then squeezes in
+  const m = mouth(l, d), wob = L.dx ? 1 : -1;
+  h.q = [{ t: now, dur: PRESENT, x: m.x, y: m.y, ...bow(l, d, h, m), ease: easeIn }, { t: now + PRESENT, dur: 120, ...pos(list[0]), ease: easeOut }];
+  at(now + PRESENT, () => { sfx.squish(); buzz(8); h.v = -7 * wob; L.v += d * 260; });
+  // 2. the push travels through the line as a wave
+  for (let i = 1; i < N; i++) { const p = cells[list[i]], t = now + PRESENT + i * 16; p.q = [{ t, dur: 170, ...pos(list[i]), ease: back }]; at(t, () => p.v = -5.5 * wob); }
+  // 3. the far piece pops out and falls into the hand
+  const e = mouth(l, -d), t = now + PRESENT + N * 16, dish = { x: handX, y: handY };
+  o.q = [{ t, dur: 80, ...e, ease: easeOut }, { t: t + 80, dur: RETURN, ...dish, ...bow(l, -d, e, dish), ease: u => u * u * (3 - 2 * u) }];
+  const own = board.shapes[L.shape], n = same(list, h.k), whole = own.every(c => cells[c].k === h.k);
+  at(t + 20, () => { sfx.pop(clamp(n - 1 + (n === N ? 2 : 0), 0, 7)); o.v = 6; });
+  at(t + 80 + RETURN, () => { if (hand === o) { sfx.land(); o.v = 5; dishKick = 1; } });
+  const fresh = pairs() - touching;
+  if (fresh > 0 && !whole) at(now + PRESENT + 125, () => { stick(Math.min(3, fresh)); buzz(6); list.forEach(c => { if (cells[c].k === h.k) cells[c].v += 4 * wob; }); });
+  if (whole) { // finished shape: pieces melt into one
+    locked[L.shape] = true; const t2 = t + 190, k = locked.filter(Boolean).length - 1;
+    at(t2, () => { merge[L.shape] = performance.now(); sfx.merge(k); buzz(25); mood('happy'); at(performance.now() + 1100, () => over || mood('calm')); own.forEach(c => { const p = pos(c); burst(p.x, p.y, h.k, 6, P * .4); }); });
+    if (locked.every(Boolean)) win(t2 + 420);
+  }
+  if (!over && hist.length >= limit) lose(t + 520);
+}
+function unpush(fast) { // exact reverse of the last push
+  const { l, d } = hist.pop(), list = ordered(l, d), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
+  hand = cells[list[0]]; for (let i = 0; i < N - 1; i++) cells[list[i]] = cells[list[i + 1]]; cells[list[N - 1]] = o;
+  const s = board.lines[l].shape; locked[s] = false; merge[s] = 0;
+  const e = mouth(l, -d), m = mouth(l, d);
+  o.q = [{ t: now, dur, ...e, ...bow(l, -d, o, e), ease: easeIn }, { t: now + dur, dur: 90, ...pos(list[N - 1]), ease: easeOut }];
+  for (let i = 0; i < N - 1; i++) cells[list[i]].q = [{ t: now + dur, dur: 120, ...pos(list[i]), ease: easeOut }];
+  hand.q = [{ t: now + dur, dur: 70, ...m, ease: easeOut }, { t: now + dur + 70, dur: 170, ...dish, ...bow(l, d, m, dish), ease: easeOut }];
+  sfx.back(); busy = now + dur + 60; hud();
+}
+function win(t) {
+  over = true; won.add(lvl); const spare = limit - hist.length;
+  at(t, () => { mood('happy'); guest.hv = -420; at(performance.now() + 620, () => guest.hv = -330); sfx.win(); buzz([20, 40, 40]); burst(handX, handY, hand.k, 34, 20); hand.big = 0; for (let i = 0; i < 5; i++) burst(W * Math.random(), H * .3, i, 10, 40); hud(); });
+  const last = lvl === LEVELS.length - 1;
+  at(t + 750, () => sheet('Sipariş hazır!', (spare === Infinity ? ['Bu kadar basit.', 'Her çıkan jöle bir sonrakinin eksiğiydi.', 'Ortadaki jöleyi de çözdün.'][lvl] : spare ? `${spare} hamlen arttı.` : 'Son hamlede yetişti.') + (last ? ' Deneme siparişleri bu kadar.' : ''),
+    last ? 'Baştan oyna' : 'Sıradaki sipariş', () => leave(last ? 0 : lvl + 1), 'Bu siparişi tekrar hazırla', () => start(lvl)));
+}
+function lose(t) {
+  over = true; queue = []; hud();
+  // replay the moves and find the last board that could still be finished in time
+  const b = board, best = b.table || (b.table = Solver.table(b.start, b.shapes, b.lines)), seen = [b.start];
+  for (const { l, d } of hist) seen.push(Solver.push(seen[seen.length - 1], ordered(l, d)));
+  let i = hist.length - 1; while (i > 0 && best.get(seen[i].join('')) > limit - i) i--;
+  const bad = hist[i];
+  at(t, () => { mood('sad'); sfx.lose(); sheet('Hamlen bitti', i ? `${i + 1}. hamleye kadar yetişiyordu, orada kaçtı. O ana dön, 2 hamle de bizden.` : 'İlk hamlede kaçtı. Başa dön, 2 hamle de bizden.',
+    'O ana dön', () => rewind(i, bad), 'Baştan başla', () => start(lvl)); });
+}
+function rewind(i, bad) {
+  $('sheet').classList.remove('up'); limit += 2; let t = performance.now() + 250;
+  const n = hist.length - i;
+  for (let k = 0; k < n; k++) at(t += Math.max(110, 260 - n * 10), () => unpush(true));
+  at(t + 380, () => { over = false; warn = bad; $('tip').textContent = 'Çarpılı ok olmadı. Başka bir yol dene.'; say($('tip').textContent); mood('calm'); hud(); });
+}
+function sheet(h, p, b1, f1, b2, f2) {
+  $('sh').textContent = h; $('sp').textContent = p; $('b1').textContent = b1; $('b2').textContent = b2;
+  $('b1').onclick = f1; $('b2').onclick = f2; $('sheet').classList.add('up');
+}
+function burst(x, y, k, n, spread) {
+  if (CALM) return;
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, s = 90 + Math.random() * 330; bits.push({ x: x + (Math.random() * 2 - 1) * spread, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 160, r: P * (.04 + Math.random() * .07), k, life: 1 }); }
+}
+
+// ---------- the customer: a small jelly who waits behind the mould ----------
+const GUESTS = [['#ffb07a', '#ff7a2f', '#cf4f0c', '#ffd9ae'], ['#8fe6ff', '#25b5e0', '#0c7ba5', '#cdf6ff'], ['#d9b0ff', '#a565ea', '#6f35b5', '#efd9ff']];
+const say = t => { $('tip').textContent = t; $('tip').className = ''; guest.v += 5; tone(520, 700, .06, .12, 'triangle'); tone(640, 840, .07, .12, 'triangle', .08); };
+const mood = m => { if (guest.mood !== m) guest.v += m === 'sad' ? 5 : -7; guest.mood = m; };
+function customer(now, dt) {
+  const q = guest, kind = lvl % 3, [lt, base, deep, glow] = GUESTS[kind], R = 27, happy = q.mood === 'happy', sad = q.mood === 'sad';
+  q.v += (-420 * q.sq - 13 * q.v) * dt; q.sq = clamp(q.sq + q.v * dt, -.35, .35);
+  q.hv += 1500 * dt; q.hop += q.hv * dt; if (q.hop > 0) { if (q.hv > 200) q.v += 9; q.hop = 0; q.hv = 0; }
+  // eyes follow whatever is moving
+  const p = press && press.l >= 0 ? arrow(press.l, press.d) : hand, a = Math.atan2(p.y - q.y, p.x - q.x); q.look += (Math.cos(a) - q.look) * dt * 9; q.lookY += (Math.sin(a) - q.lookY) * dt * 9;
+  const breathe = CALM ? 0 : Math.sin(now / 480) * .018;
+  g.save(); const pull = CALM ? 0 : Math.min(.14, Math.abs(q.hv) / 2600) * (q.hop < 0 ? 1 : 0); // stretches while rising and falling
+  g.translate(q.x, q.y + q.hop); g.scale(1 + q.sq + breathe - pull, 1 - q.sq - breathe + pull);
+  // resting: a dome whose foot spreads behind the mould. in the air: the foot pulls in and it becomes a round drop
+  const h = sad ? 36 : 43, u = clamp(-q.hop / 16, 0, 1), air = u * u * (3 - 2 * u), mix = (a, b) => a + (b - a) * air, sideX = mix(R + 4, R + 1), sideY = mix(0, -h * .4), foot = mix(10, 7);
+  const dome = () => {
+    g.beginPath(); g.moveTo(0, -h);
+    g.bezierCurveTo(R * .72, -h, sideX - 1, mix(-h * .75, -h * .82), sideX, sideY); g.bezierCurveTo(sideX, mix(8, -h * .02), mix(R * .8, R * .62), foot, 0, foot);
+    g.bezierCurveTo(-mix(R * .8, R * .62), foot, -sideX, mix(8, -h * .02), -sideX, sideY); g.bezierCurveTo(1 - sideX, mix(-h * .75, -h * .82), -R * .72, -h, 0, -h); g.closePath();
+  };
+  g.fillStyle = base; // each kind has its own silhouette
+  if (kind === 0) { g.beginPath(); g.ellipse(2, -h - 4, 6, 8, .35, 0, 7); g.fill(); }
+  else if (kind === 1) for (const e of [-1, 1]) { g.beginPath(); g.ellipse(e * 15, -h + 3, 8, 10, e * .3, 0, 7); g.fill(); }
+  else for (const e of [-1, 0, 1]) { g.beginPath(); g.arc(e * 12, -h + Math.abs(e) * 5, 7, 0, 7); g.fill(); }
+  let f = g.createLinearGradient(0, -h, 0, mix(0, foot)); f.addColorStop(0, lt); f.addColorStop(.45, base); f.addColorStop(1, deep); g.fillStyle = f; dome(); g.fill();
+  g.save(); dome(); g.clip(); f = g.createRadialGradient(0, 2, 0, 0, 2, R); f.addColorStop(0, glow); f.addColorStop(1, glow + '00'); g.globalAlpha = .7; g.fillStyle = f; g.fillRect(-R - 4, -R, 2 * R + 8, R + 12); g.restore();
+  g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.ellipse(-R * .42, -h * .8, 8, 4, -.45, 0, 7); g.fill();
+  const blink = !happy && now % 3700 < 120;
+  g.lineCap = 'round'; g.lineWidth = 3; g.strokeStyle = g.fillStyle = '#123c46';
+  for (const e of [-1, 1]) {
+    const x = e * 10, y = -h * .5;
+    if (happy) { g.beginPath(); g.arc(x, y + 2, 5, Math.PI * 1.1, Math.PI * 1.9); g.stroke(); }
+    else if (blink) { g.beginPath(); g.moveTo(x - 5, y); g.lineTo(x + 5, y); g.stroke(); }
+    else { g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, 7.5, 0, 7); g.fill(); g.fillStyle = '#123c46'; g.beginPath(); g.arc(x + q.look * 3, y + q.lookY * 3, 4.2, 0, 7); g.fill(); }
+  }
+  g.beginPath();
+  if (happy) { g.fillStyle = '#7a1230'; g.arc(0, -h * .3, 6, 0, Math.PI); g.fill(); }
+  else if (sad) { g.arc(0, -h * .1, 4, Math.PI * 1.15, Math.PI * 1.85); g.stroke(); }
+  else { g.arc(0, -h * .3, 4, Math.PI * .15, Math.PI * .85); g.stroke(); }
+  g.restore();
+}
+
+// ---------- drawing ----------
+function plate() { // one jelly mould: a single tray with every shape sunk into it
+  const x = ox - 1.27 * P, y = oy - (board.up + .1) * P, w = (board.w + 2.54) * P, h = (board.h + board.up + board.down + .2) * P, R = P * .55;
+  g.save(); g.shadowColor = 'rgba(3,60,58,.5)'; g.shadowBlur = 22 * dpr; g.shadowOffsetY = 11 * dpr; g.fillStyle = '#8fcfc4'; g.beginPath(); g.roundRect(x, y + P * .12, w, h, R); g.fill(); g.restore();
+  g.fillStyle = '#f0fffb'; g.beginPath(); g.roundRect(x, y, w, h, R); g.fill(); // lit rim, then the soft silicone face
+  g.fillStyle = '#cfeee6'; g.beginPath(); g.roundRect(x + P * .07, y + P * .07, w - P * .14, h - P * .14, R - P * .07); g.fill();
+  const rects = grow => { g.beginPath(); for (const l of board.lines) { const a = pos(l.cells[0]), b = pos(l.cells[l.cells.length - 1]), e = P * .5 + grow; g.roundRect(a.x - e, a.y - e, b.x - a.x + 2 * e, b.y - a.y + 2 * e, P * .3); } };
+  g.save(); g.translate(0, P * .035); g.fillStyle = '#f0fffb'; rects(P * .05); g.fill(); g.restore();
+  g.fillStyle = '#86c4b9'; rects(P * .045); g.fill(); g.save(); g.clip(); g.translate(0, P * .085); g.fillStyle = '#b4ddd4'; rects(P * .045); g.fill(); g.restore();
+}
+function arrows(now) {
+  board.lines.forEach((L, l) => {
+    if (locked[L.shape]) return;
+    for (const d of [1, -1]) {
+      const on = press && press.l === l && press.d === d, bad = warn && warn.l === l && warn.d === d, guide = lvl === 0 && !hist.length && l === 0 && d === 1, lit = on || bad || guide || sel === l || now < nudge;
+      const a = arrow(l, d), push = (on ? 4 : 0) + (guide && !CALM ? Math.sin(now / 170) * 4 : 0), z = P * .085, r = P * (guide ? .25 : .22);
+      g.save(); g.translate(a.x + L.dx * d * push, a.y + L.dy * d * push);
+      g.fillStyle = lit ? '#ffd23e' : '#0f8f88'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+      g.lineWidth = P * .065; g.lineCap = g.lineJoin = 'round'; g.strokeStyle = lit ? '#4a2b00' : '#fff'; g.beginPath();
+      if (bad) { g.moveTo(-z, -z); g.lineTo(z, z); g.moveTo(z, -z); g.lineTo(-z, z); }
+      else { g.rotate(Math.atan2(L.dy * d, L.dx * d)); g.moveTo(-z * .5, -z); g.lineTo(z * .6, 0); g.lineTo(-z * .5, z); }
+      g.stroke(); g.restore();
+    }
+  });
+}
+function frame(now) {
+  const dt = clamp((now - (frame.t || now - 16)) / 1000, .001, .034); frame.t = now;
+  events.sort((a, b) => a.t - b.t);
+  while (events.length && events[0].t <= now) { const e = events.shift(); if (e.run === run) e.fn(); }
+  if (queue.length && now >= busy) push(...queue.shift());
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+  // dish
+  dishKick *= .86; g.save(); g.translate(handX, handY + dishKick * 5); g.shadowColor = 'rgba(3,60,58,.45)'; g.shadowBlur = 16 * dpr; g.shadowOffsetY = 8 * dpr;
+  g.fillStyle = '#f0fffb'; g.beginPath(); g.arc(0, 0, 66, 0, 7); g.fill(); g.restore();
+  g.fillStyle = '#b4ddd4'; g.beginPath(); g.arc(handX, handY + dishKick * 5, 55, 0, 7); g.fill();
+  const su = CALM ? 1 : clamp((now - slide.t) / (slide.to ? 300 : 520), 0, 1), sy = slide.from + (slide.to - slide.from) * (slide.to ? su * su : 1 - (1 - su) ** 3);
+  g.save(); g.translate(0, sy); customer(now, dt); plate(); arrows(now);
+  const flying = [], shift = cells.map(() => ({ x: 0, y: 0 }));
+  board.lines.forEach((L, l) => { // a touched line leans the way it will move
+    const on = press && press.l === l && !over; L.v += (((on ? press.d * 5 : 0) - L.x) * 520 - L.v * 24) * dt; L.x += L.v * dt;
+    const last = on ? ordered(l, press.d)[L.cells.length - 1] : -1;
+    for (const c of L.cells) { const f = c === last ? 1.9 : 1; shift[c].x += L.dx * L.x * f; shift[c].y += L.dy * L.x * f; }
+  });
+  cells.forEach(p => step(p, now, dt));
+  for (const L of board.lines) if (!merge[L.shape]) for (let i = 1; i < 3; i++) { // equal neighbours stick together
+    const c0 = L.cells[i - 1], c1 = L.cells[i], a = cells[c0], b = cells[c1], x = b.x - a.x, y = b.y - a.y;
+    if (a.k !== b.k || Math.abs(x * L.dy + y * L.dx) > 3 || Math.abs(x + y) > P * 1.12) continue;
+    g.fillStyle = COLOURS[a.k][1]; const X = a.x + shift[c0].x, Y = a.y + shift[c0].y; L.dx ? g.fillRect(X, Y - S * .27, x, S * .6) : g.fillRect(X - S * .3, Y, S * .6, y);
+  }
+  board.shapes.forEach((own, i) => {
+    if (!merge[i]) return own.forEach(c => { const p = cells[c]; p.q.length && p.q[0].cx !== undefined && p.q[0].x0 !== undefined ? flying.push(p) : draw(p, shift[c].x, shift[c].y); });
+    const u = (now - merge[i]) / 1000, w = Math.exp(-7 * u) * Math.sin(u * 24) * (CALM ? 0 : .13), s = melted(i, cells[own[0]].k);
+    g.save(); g.translate(s.x, s.y); g.scale(1 + w * .6, 1 - w); g.drawImage(s.o, -s.w / 2, -s.h / 2, s.w, s.h);
+    if (u < .6 && !CALM) { // a band of light runs over the new jelly
+      g.translate(-s.x, -s.y); g.beginPath(); for (const c of own) { const p = pos(c); g.rect(p.x - S * .46, p.y - S * .46, S * .92, S * .92); } g.clip();
+      g.translate(s.x + s.w * (u / .6 * 1.6 - .8), s.y); g.rotate(.35); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(-S * .22, -s.h, S * .44, s.h * 2);
+    }
+    g.restore();
+  });
+  g.restore(); step(hand, now, dt); flying.forEach(p => draw(p));
+  if (hand.big) { const idle = CALM || hand.q.length ? 0 : Math.sin(now / 520) * .012; hand.sq += idle * .12; draw(hand, 0, press ? -7 : 0); }
+  bits = bits.filter(b => (b.life -= dt * 1.5) > 0);
+  for (const b of bits) { b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.min(1, b.life * 2); g.fillStyle = COLOURS[b.k][1]; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b.x - b.r * .3, b.y - b.r * .35, b.r * .28, 0, 7); g.fill(); }
+  g.globalAlpha = 1; requestAnimationFrame(frame);
+}
+
+// ---------- input: tap an arrow, tap the end piece of a line, or swipe along a line ----------
+function hit(x, y) {
+  let best = null, near = P * .62;
+  board.lines.forEach((L, l) => { if (!locked[L.shape]) for (const d of [1, -1]) { const a = arrow(l, d), r = Math.hypot(a.x - x, a.y - y); if (r < Math.max(near, best ? 0 : 24)) { near = r; best = { l, d }; } } });
+  if (best && near < P * .4) return best;
+  let cell = -1, away = P * .62;
+  cells.forEach((_, c) => { const p = pos(c), r = Math.hypot(p.x - x, p.y - y); if (r < away) { away = r; cell = c; } });
+  if (cell < 0 || (best && near < away)) return best;
+  const mine = board.lines.map((L, l) => ({ L, l })).filter(o => o.L.cells.includes(cell)); if (locked[mine[0].L.shape]) return null;
+  const only = mine.length === 1 ? mine[0] : null, i = only ? only.L.cells.indexOf(cell) : 1;
+  return i === 1 ? { l: -1, cell } : { l: only.l, d: i === 0 ? 1 : -1, cell };
+}
+cv.addEventListener('pointerdown', e => {
+  wake(); if (over) return; const h = hit(e.clientX, e.clientY); if (!h) return; sel = -1;
+  press = { ...h, x: e.clientX, y: e.clientY, id: e.pointerId }; sfx.touch(); try { cv.setPointerCapture(e.pointerId); } catch {}
+});
+cv.addEventListener('pointermove', e => {
+  if (!press || e.pointerId !== press.id) return; const dx = e.clientX - press.x, dy = e.clientY - press.y;
+  if (Math.hypot(dx, dy) < 20) return;
+  const flat = Math.abs(dx) > Math.abs(dy), p = press; press = null;
+  const l = p.cell === undefined ? (!!board.lines[p.l].dx === flat ? p.l : -1) : board.lines.findIndex(L => L.cells.includes(p.cell) && !!L.dx === flat);
+  if (l >= 0) push(l, Math.sign(flat ? dx : dy)); // sliding across the line cancels
+});
+cv.addEventListener('pointerup', e => { wake(); if (!press || e.pointerId !== press.id) return; const { l, d } = press; press = null; if (l >= 0) push(l, d); else nudge = performance.now() + 450; });
+cv.addEventListener('pointercancel', () => press = null);
+addEventListener('keydown', e => {
+  const n = board.lines.length;
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { wake(); const s = e.key === 'ArrowUp' ? -1 : 1; for (let i = 0, l = sel < 0 && s < 0 ? 0 : sel; i < n; i++) { l = (l + s + n) % n; if (!locked[board.lines[l].shape]) { sel = l; break; } } }
+  else if (sel >= 0 && !e.repeat && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) push(sel, e.key === 'ArrowRight' ? 1 : -1);
+  else return; e.preventDefault();
+});
+$('undo').onclick = () => { wake(); if (over || !undos || !hist.length || performance.now() < busy) return; undos--; queue = []; warn = null; unpush(); };
+$('again').onclick = () => { wake(); start(lvl); };
+$('pips').onclick = e => { const b = e.target.closest('button'); if (b) { wake(); start(+b.dataset.i); } };
+$('snd').onclick = () => { wake(); muted = !muted; $('snd').textContent = muted ? 'Ses kapalı' : 'Ses açık'; $('snd').setAttribute('aria-pressed', !muted); };
+addEventListener('resize', layout);
+document.addEventListener('contextmenu', e => e.preventDefault());
+
+start(0); requestAnimationFrame(frame);
+window.game = { guest, jelly, get state() { return { lvl, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, get best() { return LEVELS.map(L => { const b = build(L); return [L.best, Solver.table(b.start, b.shapes, b.lines).get(b.start.join(''))]; }); }, arrow, pos, start };
+}
+</script></body></html>

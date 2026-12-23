@@ -1,0 +1,6 @@
+{
+  "name": "jellysort",
+  "private": true,
+  "scripts": { "build": "node build.js" },
+  "devDependencies": { "@fontsource/baloo-2": "^5.0.0" }
+}

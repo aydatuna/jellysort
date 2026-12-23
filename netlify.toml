@@ -1,0 +1,8 @@
+# public/ is committed ready-built, so Netlify only has to serve it.
+[build]
+  publish = "public"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Cache-Control = "no-cache"
