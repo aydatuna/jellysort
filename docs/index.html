@@ -79,8 +79,10 @@ button:focus-visible{outline:3px solid #ffd23e;outline-offset:2px}
 <div class="sheet" id="sheet" role="dialog" aria-labelledby="sh"><h2 id="sh"></h2><p id="sp"></p><button id="b1"></button><button id="ask"></button><button id="b2"></button></div>
 <script>
 // The 50 orders, ten per customer. A shape is [kind, x, y, colours, options]; positions are in cells.
-// ends: per line, 0 = open at both ends, 1 / -1 = can only be pushed forwards / backwards. nap: [line, end] where someone sleeps on the arrow.
-// pin: cell held by a toothpick. best: fewest possible moves. moves: best plus breathing room (none = no limit); easy orders leave enough to close a shape in the wrong flavour, open it again and still finish.
+// ends: per line, 0 = open at both ends, 1 / -1 = can only be pushed forwards / backwards, with a one-way flap where jellies come out.
+// pin: the cell (or cells) held by a toothpick. best: fewest moves known. moves: best plus room to think and to put a mistake right (none = no limit).
+// Pace: 1-5 calm, 6-10 the tray fills up, 11 flaps, 16 a fruit that fits nowhere and has to stay in the hand, 21 toothpicks,
+// look-ahead peaks at 20, 30, 40 and 50, and an easy order after every hard one.
 const LEVELS = [
   // ---- customer 1
   { shapes: [['bar', 0, 0, '001']], hand: 0, best: 1, tag: 'Kolay', tip: 'Bir jöle lütfen! Elindekini oka sürükle.' },
@@ -88,55 +90,55 @@ const LEVELS = [
   { shapes: [['cross', 0, 0, '01000']], hand: 0, best: 2, tag: 'Kolay', tip: 'Ortadaki jöle iki sıraya birden ait.' },
   { shapes: [['cross', 0, 0, '01001'], ['bar', 0, 3.75, '001']], hand: 1, best: 4, moves: 13, tag: 'Kolay', tip: 'Hamlelerin sayılı ama acele yok, beklerim.' },
   { shapes: [['post', 0, 0, '202'], ['post', 1.25, 0, '020'], ['post', 2.5, 0, '101']], hand: 1, best: 6, moves: 11, tag: 'Kolay', tip: 'Acelen varsa oka dokunman da yeter.' },
+  { shapes: [['bar', 0, 0, '034'], ['bar', 0, 1.2, '431'], ['bar', 0, 2.4, '104'], ['bar', 0, 3.6, '403']], hand: 1, best: 9, moves: 14, tag: 'Orta', tip: 'Bugün kalabalığız! Acele etme.' },
   { shapes: [['bar', 0, 0, '112'], ['cross', 0, 1.75, '21112']], hand: 1, best: 4, moves: 12, tag: 'Kolay', tip: 'Büyük kalıba hangi meyveden yeter?' },
-  { shapes: [['cross', 0, 0, '03033'], ['cross', 1.95, 2.95, '30300']], hand: 0, best: 6, moves: 10, tag: 'Orta' },
-  { shapes: [['bar', 0, 0, '201'], ['bar', 0, 1.2, '012'], ['bar', 0, 2.4, '210']], hand: 2, best: 7, moves: 11, tag: 'Orta' },
+  { shapes: [['cross', 0, 0, '24314'], ['bar', 0, 3.75, '213'], ['bar', 0, 4.95, '312'], ['bar', 0, 6.15, '141']], hand: 3, best: 11, moves: 17, tag: 'Orta' },
   { shapes: [['cross', 0, 0, '33344'], ['bar', 0, 3.75, '343']], hand: 4, best: 6, moves: 13, tag: 'Kolay' },
-  { shapes: [['cross', 0, 0, '23220'], ['bar', 0, 3.8, '030'], ['bar', 0, 5, '030']], hand: 0, best: 10, moves: 14, tag: 'Orta', tip: 'Büyük sipariş! Önce renkleri say, kolaylaşır.' },
+  { shapes: [['bar', 0, 0, '320'], ['bar', 0, 1.2, '431'], ['bar', 0, 2.4, '404'], ['bar', 0, 3.6, '314'], ['bar', 0, 4.8, '021']], hand: 2, best: 11, moves: 17, tag: 'Orta', tip: 'Beş meyve birden! Birinden başla yeter.' },
   // ---- customer 2
-  { shapes: [['tee', 0, 0, '01000']], hand: 0, best: 1, moves: 5, tag: 'Kolay', tip: 'Merhaba! Benim kalıbım başka ama kural aynı.' },
-  { shapes: [['tee', 0, 0, '33344'], ['bar', 0, 3.75, '343']], hand: 3, best: 5, moves: 11, tag: 'Kolay' },
-  { shapes: [['gam', 0, 0, '20002'], ['ell', 0, 1.9, '02020']], hand: 2, best: 6, moves: 10, tag: 'Orta' },
-  { shapes: [['tee', 0, 0, '01001'], ['tee', 1, 3.88, '10110']], hand: 1, best: 6, moves: 10, tag: 'Orta' },
-  { shapes: [['tee', 0, 0, '11110'], ['bar', 0, 3.8, '202'], ['bar', 0, 5, '020']], hand: 0, best: 9, moves: 13, tag: 'Orta' },
-  { shapes: [['ell', 0, 0, '14441'], ['bar', 0, 3.75, '414']], hand: 4, best: 5, moves: 10, tag: 'Kolay' },
-  { shapes: [['cross', 1.95, 0, '11100'], ['cross', 0, 2.95, '00011']], hand: 1, best: 6, moves: 9, tag: 'Orta' },
-  { shapes: [['gam', 0, 0, '20102'], ['bar', 0, 3.8, '202'], ['bar', 0, 5, '010']], hand: 1, best: 9, moves: 13, tag: 'Zor' },
-  { shapes: [['tee', 1, 0, '12112'], ['cross', 0, 3.88, '21211']], hand: 2, best: 6, moves: 10, tag: 'Orta' },
-  { shapes: [['bar', 0, 0, '020'], ['cross', 0, 1.75, '22333'], ['bar', 0, 5.5, '020']], hand: 0, best: 11, moves: 14, tag: 'Zor' },
-  // ---- customer 3
   { shapes: [['bar', 0, 0, '001', {ends: [1]}], ['bar', 0, 1.2, '011', {ends: [-1]}]], hand: 0, best: 2, moves: 7, tag: 'Kolay', tip: 'Kapaktan jöle çıkar ama giremez.' },
   { shapes: [['bar', 0, 0, '211', {ends: [-1]}], ['cross', 0, 1.75, '11122', {ends: [1, 1]}]], hand: 1, best: 6, moves: 14, tag: 'Kolay' },
-  { shapes: [['cross', 0, 0, '03333', {ends: [1, 0]}], ['cross', 1.95, 2.95, '30000', {ends: [-1, 0]}]], hand: 3, best: 4, moves: 8, tag: 'Orta' },
-  { shapes: [['tee', 0, 0, '01020', {ends: [0, 1]}], ['bar', 0, 3.8, '221', {ends: [1]}], ['bar', 0, 5, '001', {ends: [-1]}]], hand: 1, best: 6, moves: 10, tag: 'Orta' },
-  { shapes: [['gam', 0, 0, '43434', {ends: [1, 1]}], ['ell', 0, 1.9, '34443', {ends: [1, 1]}]], hand: 3, best: 8, moves: 12, tag: 'Zor' },
+  { shapes: [['post', 0, 0, '243'], ['post', 1.2, 0, '341'], ['post', 2.4, 0, '243'], ['bar', 0.2, 3.75, '020'], ['bar', 0.2, 4.95, '101']], hand: 0, best: 11, moves: 17, tag: 'Orta' },
   { shapes: [['tee', 0, 0, '02002', {ends: [1, -1]}], ['bar', 0, 3.75, '020']], hand: 0, best: 6, moves: 11, tag: 'Kolay' },
-  { shapes: [['cross', 0, 0, '00012', {ends: [1, -1]}], ['bar', 0, 3.8, '121'], ['bar', 0, 5, '020']], hand: 1, best: 9, moves: 13, tag: 'Orta' },
-  { shapes: [['tee', 1, 0, '01001', {ends: [1, -1]}], ['tee', 0, 3.88, '01001', {ends: [-1, 1]}]], hand: 1, best: 6, moves: 10, tag: 'Orta' },
-  { shapes: [['bar4', 0, 0, '1114', {ends: [1]}], ['cross', 0.5, 1.75, '44141', {ends: [-1, 0]}]], hand: 1, best: 7, moves: 11, tag: 'Orta' },
-  { shapes: [['bar', 0, 0, '010', {ends: [1]}], ['cross', 0, 1.75, '21222', {ends: [1, -1]}], ['bar', 0, 5.5, '010', {ends: [-1]}]], hand: 0, best: 11, moves: 15, tag: 'Zor' },
-  // ---- customer 4
-  { shapes: [['cross', 0, 0, '01000'], ['bar', 0, 3.75, '101', {nap: [[0, 1], [0, -1]]}]], hand: 0, best: 4, moves: 9, tag: 'Kolay', tip: 'Şşt, biri uyuyor! Bir kalıbı bitirince uyanır.' },
-  { shapes: [['aitch', 0, 0, '4411441', {nap: [[2, 1]]}], ['bar', 0, 3.75, '144']], hand: 4, best: 6, moves: 10, tag: 'Orta' },
-  { shapes: [['cup', 0, 0, '1010101'], ['bar', 0, 3.75, '011']], hand: 1, best: 7, moves: 11, tag: 'Orta' },
-  { shapes: [['cross', 0, 0, '02211'], ['bar', 0, 3.8, '100', {nap: [[0, 1]]}], ['bar', 0, 5, '200', {nap: [[0, -1]]}]], hand: 2, best: 9, moves: 13, tag: 'Orta' },
-  { shapes: [['cup', 0, 0, '1212121'], ['cross', 0, 3.75, '21212', {nap: [[1, 1]]}]], hand: 2, best: 9, moves: 13, tag: 'Zor' },
+  { shapes: [['bar', 0, 0, '141', {ends: [-1]}], ['bar', 0, 1.2, '321'], ['bar', 0, 2.4, '234'], ['bar', 0, 3.6, '320', {ends: [1]}], ['bar', 0, 4.8, '040', {ends: [1]}]], hand: 0, best: 12, moves: 18, tag: 'Orta' },
+  { shapes: [['cross', 0, 0, '04000'], ['bar', 0, 3.75, '434']], hand: 0, best: 4, moves: 14, tag: 'Kolay', tip: 'Bir meyve fazla geldi. O, elinde kalsın.' },
+  { shapes: [['ell', 0, 0, '14441'], ['bar', 0, 3.75, '414']], hand: 4, best: 5, moves: 10, tag: 'Kolay' },
+  { shapes: [['bar', 0, 0, '214'], ['bar', 0, 1.2, '103'], ['bar', 0, 2.4, '303'], ['bar', 0, 3.6, '303'], ['bar', 0, 4.8, '302'], ['bar', 0, 6, '421']], hand: 4, best: 13, moves: 20, tag: 'Zor' },
   { shapes: [['aitch', 0, 0, '3033033'], ['bar', 0, 3.75, '330']], hand: 0, best: 5, moves: 11, tag: 'Kolay' },
-  { shapes: [['aitch', 0, 0, '0101111', {nap: [[0, 1], [1, 1]]}], ['cross', 0, 3.2, '00100']], hand: 0, best: 9, moves: 13, tag: 'Orta' },
-  { shapes: [['cross', 0, 0, '34443', {ends: [1, 0], nap: [[1, 1]]}], ['cross', 1.95, 2.95, '43334', {ends: [0, -1]}]], hand: 3, best: 6, moves: 10, tag: 'Zor' },
-  { shapes: [['bar4', 0, 0, '0203'], ['tee', 0.5, 1.75, '23220', {nap: [[1, -1]]}], ['bar', 0.5, 5.5, '032']], hand: 3, best: 8, moves: 12, tag: 'Orta' },
-  { shapes: [['cup', 0, 0, '1010101', {nap: [[1, 1]]}], ['cup', 1, 3.88, '0101010', {nap: [[1, -1]]}]], hand: 0, best: 10, moves: 14, tag: 'Zor' },
-  // ---- customer 5
+  { shapes: [['aitch', 0, 0, '0222203', {ends: [-1, 1, -1]}], ['cross', 0, 3.6, '00020', {ends: [1, -1]}]], hand: 0, best: 12, moves: 22, tag: 'Zor' },
+  // ---- customer 3
   { shapes: [['cross', 0, 0, '33443', {pin: 1}], ['bar', 0, 3.75, '433']], hand: 3, best: 4, moves: 9, tag: 'Kolay', tip: 'Kürdanlı jöle yerinden oynamaz.' },
-  { shapes: [['frame', 0, 0, '20002020', {pin: 1}], ['bar', 0, 3.75, '200']], hand: 0, best: 6, moves: 10, tag: 'Orta' },
-  { shapes: [['tee', 0, 0, '01011', {pin: 2}], ['tee', 1, 3.88, '10100', {pin: 2}]], hand: 0, best: 6, moves: 10, tag: 'Orta' },
-  { shapes: [['frame', 0, 0, '10110101'], ['cross', 0, 3.75, '01000', {pin: 1}]], hand: 0, best: 9, moves: 13, tag: 'Zor' },
-  { shapes: [['frame', 1, 0, '41144411'], ['frame', 0, 3.88, '14411144']], hand: 1, best: 8, moves: 12, tag: 'Zor' },
-  { shapes: [['cross', 0, 0, '12221'], ['bar', 0, 3.8, '101', {pin: 1}], ['bar', 0, 5, '101']], hand: 0, best: 8, moves: 12, tag: 'Orta' },
-  { shapes: [['cup', 0, 0, '1010101', {pin: 3}], ['cross', 0, 3.75, '00100']], hand: 1, best: 8, moves: 12, tag: 'Zor' },
-  { shapes: [['frame', 1, 0, '21222212'], ['aitch', 0, 3.88, '1111112', {pin: 6}]], hand: 2, best: 12, moves: 16, tag: 'Çok zor' },
-  { shapes: [['aitch', 0, 0, '0300003', {pin: 6}], ['cross', 0, 3.2, '03333']], hand: 3, best: 9, moves: 13, tag: 'Orta' },
-  { shapes: [['frame', 0, 0, '01000010', {pin: 1}], ['frame', 1, 3.88, '10111101', {pin: 6}]], hand: 1, best: 12, moves: 16, tag: 'Çok zor', tip: 'Son sipariş! Sana güveniyorum.' },
+  { shapes: [['tee', 0, 0, '01011', {pin: 2}], ['tee', 1, 3.88, '10100', {pin: 2}]], hand: 0, best: 6, moves: 11, tag: 'Orta' },
+  { shapes: [['bar', 0, 0, '324'], ['cross', 0, 1.75, '30420', {ends: [1, 0]}], ['bar', 0, 5.5, '324', {ends: [1]}], ['bar', 0, 6.7, '304']], hand: 4, best: 13, moves: 20, tag: 'Zor' },
+  { shapes: [['frame', 0, 0, '20002020', {pin: 1}], ['bar', 0, 3.75, '200']], hand: 0, best: 6, moves: 11, tag: 'Kolay' },
+  { shapes: [['frame', 0, 0, '32322323', {ends: [1, -1, 1, 1]}], ['ell', 0, 3.88, '33133', {ends: [-1, -1]}]], hand: 2, best: 13, moves: 23, tag: 'Zor' },
+  { shapes: [['cross', 0, 0, '12221'], ['bar', 0, 3.8, '101', {pin: 1}], ['bar', 0, 5, '101']], hand: 0, best: 8, moves: 13, tag: 'Orta' },
+  { shapes: [['bar4', 0, 0, '1302'], ['bar4', 0, 1.2, '0320'], ['bar4', 0, 2.4, '1321', {ends: [1]}], ['bar4', 0, 3.6, '0312', {ends: [1]}]], hand: 2, best: 13, moves: 21, tag: 'Zor' },
+  { shapes: [['cup', 0, 0, '1010101'], ['bar', 0, 3.75, '011']], hand: 1, best: 7, moves: 12, tag: 'Orta' },
+  { shapes: [['bar', 0, 0, '230'], ['bar', 0, 1.2, '241', {ends: [1]}], ['bar', 0, 2.4, '032', {ends: [-1]}], ['bar', 0, 3.6, '142'], ['bar', 0, 4.8, '230', {ends: [1]}], ['bar', 0, 6, '241', {ends: [-1]}]], hand: 3, best: 14, moves: 21, tag: 'Zor' },
+  { shapes: [['frame', 0, 0, '12122124', {ends: [-1, -1, 0, -1]}], ['cross', 0, 3.75, '11121', {ends: [1, -1]}]], hand: 1, best: 13, moves: 23, tag: 'Zor' },
+  // ---- customer 4
+  { shapes: [['bar4', 0, 0, '1114', {ends: [1]}], ['cross', 0.5, 1.75, '44141', {ends: [-1, 0]}]], hand: 1, best: 7, moves: 14, tag: 'Orta' },
+  { shapes: [['post', 0, 0, '302'], ['post', 1.2, 0, '242'], ['post', 2.4, 0, '242'], ['post', 3.6, 0, '312'], ['bar4', 0.3, 3.75, '3103'], ['bar4', 0.3, 4.95, '2102']], hand: 4, best: 17, moves: 26, tag: 'Zor' },
+  { shapes: [['cup', 0, 0, '3223223', {ends: [1, 0, 0]}], ['cross', 0, 3.75, '31232', {ends: [0, -1]}]], hand: 2, best: 9, moves: 19, tag: 'Zor' },
+  { shapes: [['tee', 0, 0, '33344'], ['bar', 0, 3.75, '343']], hand: 3, best: 5, moves: 11, tag: 'Kolay' },
+  { shapes: [['bar4', 0, 0, '4214'], ['bar4', 0, 1.2, '3110'], ['bar4', 0, 2.4, '0220'], ['bar4', 0, 3.6, '0331'], ['bar4', 0, 4.8, '4324']], hand: 0, best: 16, moves: 24, tag: 'Zor' },
+  { shapes: [['gam', 0, 0, '43434', {ends: [1, 1]}], ['ell', 0, 1.9, '34443', {ends: [1, 1]}]], hand: 3, best: 8, moves: 13, tag: 'Kolay' },
+  { shapes: [['aitch', 0, 0, '1221224', {ends: [-1, -1, -1]}], ['cross', 0, 3.6, '11121', {ends: [0, -1]}]], hand: 1, best: 12, moves: 22, tag: 'Zor' },
+  { shapes: [['post', 0, 0, '101', {ends: [1]}], ['post', 1.2, 0, '243', {ends: [1]}], ['post', 2.4, 0, '010', {ends: [-1]}], ['bar', 0.2, 3.75, '232'], ['bar', 0.2, 4.95, '232'], ['bar', 0.2, 6.15, '424']], hand: 0, best: 14, moves: 21, tag: 'Zor' },
+  { shapes: [['aitch', 0, 0, '4411441'], ['bar', 0, 3.75, '144']], hand: 4, best: 6, moves: 11, tag: 'Kolay' },
+  { shapes: [['cup', 0, 0, '2020202', {ends: [-1, 0, 0]}], ['cross', 0, 3.75, '23022', {ends: [1, 0]}]], hand: 0, best: 10, moves: 20, tag: 'Çok zor' },
+  // ---- customer 5
+  { shapes: [['cup', 0, 0, '1010101', {pin: 3}], ['cross', 0, 3.75, '00100']], hand: 1, best: 8, moves: 13, tag: 'Orta' },
+  { shapes: [['bar', 0, 0, '301', {ends: [-1]}], ['bar', 0, 1.2, '424', {ends: [1]}], ['bar', 0, 2.4, '123', {ends: [1]}], ['bar', 0, 3.6, '040', {ends: [-1]}], ['bar', 0, 4.8, '424', {ends: [-1]}], ['bar', 0, 6, '301', {ends: [-1]}]], hand: 4, best: 14, moves: 24, tag: 'Zor' },
+  { shapes: [['frame', 0, 0, '20022200', {ends: [-1, 1, -1, 1], pin: 3}], ['cross', 0, 3.75, '22202', {ends: [-1, -1]}]], hand: 4, best: 12, moves: 23, tag: 'Zor' },
+  { shapes: [['gam', 0, 0, '20002'], ['ell', 0, 1.9, '02020']], hand: 2, best: 6, moves: 11, tag: 'Kolay' },
+  { shapes: [['bar4', 0, 0, '0110'], ['bar4', 0, 1.2, '1331', {ends: [-1]}], ['cross', 0.5, 2.95, '43444', {ends: [-1, 0]}], ['bar4', 0, 6.7, '0330', {ends: [1]}]], hand: 1, best: 14, moves: 26, tag: 'Zor' },
+  { shapes: [['aitch', 0, 0, '0300003', {pin: 6}], ['cross', 0, 3.2, '03333']], hand: 3, best: 9, moves: 14, tag: 'Orta' },
+  { shapes: [['aitch', 0, 0, '4400440', {ends: [1, 1, 1]}], ['cross', 0, 3.6, '00004', {ends: [0, 1]}]], hand: 1, best: 11, moves: 21, tag: 'Zor' },
+  { shapes: [['bar4', 0, 0, '1341', {ends: [-1]}], ['bar4', 0, 1.2, '2432', {ends: [-1]}], ['bar4', 0, 2.4, '2432', {ends: [-1]}], ['bar4', 0, 3.6, '0110'], ['bar4', 0, 4.8, '0340', {ends: [1]}]], hand: 4, best: 17, moves: 34, tag: 'Çok zor' },
+  { shapes: [['cross', 0, 0, '03033'], ['cross', 1.95, 2.95, '30300']], hand: 0, best: 6, moves: 11, tag: 'Kolay' },
+  { shapes: [['aitch', 0, 0, '0111100', {ends: [1, -1, -1], pin: 2}], ['cross', 0, 3.6, '01101', {ends: [-1, 1], pin: 3}]], hand: 2, best: 10, moves: 20, tag: 'Çok zor', tip: 'Son sipariş! Sana güveniyorum.' },
 ];
 
 </script>
@@ -179,7 +181,37 @@ const Solver = (() => {
     }
     return { get: (b, awake) => dist[code(b.map(c => colours.indexOf(c))) + (awake || done(b) ? half : 0)] };
   }
-  return { push, isDone, table };
+  // Big boards have too many positions to list, so look for a short way by keeping only the most promising boards at every step.
+  // The count it finds can always be played; it may be a move or two above the very shortest.
+  function search(start, { shapes, lines, pins }, awake, limit = 60, width = 140) {
+    const n = start.length, left = {}; start.forEach(c => left[c] = (left[c] || 0) + 1); const colours = Object.keys(left).map(Number);
+    const at = Array(n).fill(-1); shapes.forEach((q, i) => q.forEach(c => at[c] = i));
+    let goals = []; // which colour each shape could end up in
+    const go = (i, goal, wrong) => {
+      if (i === shapes.length) { goals.push({ goal, wrong }); return; }
+      for (const c of colours) if (left[c] >= shapes[i].length && pins.every(p => at[p] !== i || start[p] === c)) {
+        left[c] -= shapes[i].length; go(i + 1, [...goal, c], wrong + shapes[i].filter(x => start[x] !== c).length); left[c] += shapes[i].length;
+      }
+    };
+    go(0, [], 0); goals = goals.sort((a, b) => a.wrong - b.wrong).slice(0, 24).map(g => g.goal);
+    const moves = lines.flatMap((l, i) => [1, -1].filter(d => !l.end || l.end === d).map(d => ({ hit: [i, d], cells: d === 1 ? l.cells : [...l.cells].reverse(), nap: l.nap.includes(d) })));
+    let edge = [{ s: start, w: awake || shapes.some(q => isDone(start, q)), wrong: goals.map(g => start.reduce((k, c, i) => k + (at[i] >= 0 && g[at[i]] !== c ? 1 : 0), 0)) }];
+    if (edge[0].wrong.includes(0)) return { moves: 0, end: start, way: [] };
+    const seen = new Set([start.join('')]);
+    for (let d = 1; d <= limit && edge.length; d++) {
+      const next = [];
+      for (const e of edge) for (const m of moves) {
+        if (m.nap && !e.w) continue;
+        const s = push(e.s, m.cells), key = s.join(''); if (seen.has(key)) continue; seen.add(key);
+        const wrong = goals.map((g, i) => { let k = e.wrong[i]; for (const c of m.cells) { const want = g[at[c]]; k += (s[c] !== want) - (e.s[c] !== want); } return k; }), low = Math.min(...wrong);
+        if (!low) { const way = [m.hit]; for (let u = e; u.up; u = u.up) way.unshift(u.hit); return { moves: d, end: s, way }; }
+        next.push({ s, up: e, hit: m.hit, w: e.w || shapes.some(q => isDone(s, q)), wrong, low: low + (wrong.filter(k => k === low).length > 1 ? -.1 : 0) });
+      }
+      edge = next.sort((a, b) => a.low - b.low).slice(0, width);
+    }
+    return { moves: Infinity, end: null, way: null };
+  }
+  return { push, isDone, table, search };
 })();
 if (typeof module !== 'undefined') module.exports = Solver;
 
@@ -266,8 +298,8 @@ function build(L) { // flat lists of cells, shapes and lines for one level
     const o = b.at.length, S = SHAPES[kind];
     b.shapes.push(S.cells.map((_, i) => o + i));
     S.cells.forEach(([cx, cy], i) => { b.at.push([x + cx, y + cy]); b.start.push(+colours[i]); });
-    if (opt.pin !== undefined) b.pins.push(o + opt.pin);
-    S.lines.forEach((l, n) => { const [p, q] = [S.cells[l[0]], S.cells[l[1]]]; b.lines.push({ full: l.map(i => o + i), cells: l.filter(i => i !== opt.pin).map(i => o + i), end: (opt.ends || [])[n] || 0, nap: (opt.nap || []).filter(z => z[0] === n).map(z => z[1]), shape: b.shapes.length - 1, dx: q[0] - p[0], dy: q[1] - p[1] }); });
+    const held = [].concat(opt.pin === undefined ? [] : opt.pin); held.forEach(p => b.pins.push(o + p));
+    S.lines.forEach((l, n) => { const [p, q] = [S.cells[l[0]], S.cells[l[1]]]; b.lines.push({ full: l.map(i => o + i), cells: l.filter(i => !held.includes(i)).map(i => o + i), end: (opt.ends || [])[n] || 0, nap: (opt.nap || []).filter(z => z[0] === n).map(z => z[1]), shape: b.shapes.length - 1, dx: q[0] - p[0], dy: q[1] - p[1] }); });
   }
   b.start.push(L.hand);
   b.w = Math.max(...b.at.map(a => a[0])); b.h = Math.max(...b.at.map(a => a[1]));
@@ -499,10 +531,10 @@ function win(t) {
 function lose(t) {
   over = true; fails++; queue = []; hud();
   at(t, () => { // replay the moves and find the last board that could still be finished in time
-    const b = board, best = b.table || (b.table = Solver.table(b.start, b)), seen = [b.start];
+    const b = board, best = planner(b), seen = [b.start];
     for (const { l, d } of hist) seen.push(Solver.push(seen[seen.length - 1], ordered(l, d)));
-    let i = hist.length - 1; while (i > 0 && best.get(seen[i], hist[i].woken) > limit - i) i--;
-    const bad = hist[i], last = seen[seen.length - 1], end = finish(seen[i], best, bad.woken), why = b.shapes.some(c => Solver.isDone(last, c) && last[c[0]] !== end[c[0]]) ? lookAt(last) : null; // a shape was closed in the wrong flavour
+    let i = 0; for (let far = hist.length; far - i > 1;) { const mid = (i + far) >> 1; if (best.moves(seen[mid], hist[mid].woken, limit - mid) <= limit - mid) i = mid; else far = mid; }
+    const bad = hist[i], last = seen[seen.length - 1], end = best.end(seen[i], bad.woken), why = b.shapes.some(c => Solver.isDone(last, c) && last[c[0]] !== end[c[0]]) ? lookAt(last) : null; // a shape was closed in the wrong flavour
     mood('sad'); sfx.lose(); sheet('Hamlen bitti', why ? 'Az kalmıştı! O ana dön, 2 hamle de bizden.' : i ? `${i + 1}. hamleye kadar yetişiyordu, orada kaçtı. O ana dön, 2 hamle de bizden.` : 'İlk hamlede kaçtı. Başa dön, 2 hamle de bizden.',
       'O ana dön', () => rewind(i, bad, why), 'Baştan başla', () => start(lvl)); offer(seen[i], best, bad.woken); });
 }
@@ -512,20 +544,29 @@ function lookAt(s) {
   if (board.pins.length) return 'Kürdanlı jöle, kalıbının rengini söyler.';
   return open.some(c => c.length === most) && board.shapes.some(c => c.length < most) ? 'Büyük kalıba hangi meyveden yeter?' : 'Kalan meyveler kalan kalıba yeter mi?';
 }
-function finish(s, best, awake) { // the finished board at the end of the shortest way
-  let a = s, w = awake;
-  for (let d = best.get(a, w); d > 0; d--) {
-    w = w || board.shapes.some(x => Solver.isDone(a, x));
-    step: for (const L of board.lines) for (const side of [1, -1]) {
-      if ((L.end && L.end !== side) || (L.nap.includes(side) && !w)) continue;
-      const n = Solver.push(a, side === 1 ? L.cells : [...L.cells].reverse()); if (best.get(n, w) === d - 1) { a = n; break step; }
-    }
+// how far a board is from finished, and what the finished board looks like: exact on small boards, a good short way on full ones
+function planner(b) {
+  if (b.planner) return b.planner;
+  if (new Set(b.start).size ** b.start.length > 6e6) {
+    const known = new Map(), find = (s, w, most = 60) => { const k = s.join('') + !!w; if (!known.has(k)) known.set(k, Solver.search(s, b, w, most)); return known.get(k); };
+    return b.planner = { moves: (s, w, most) => find(s, w, most).moves, end: (s, w) => find(s, w).end || find(b.start, false).end };
   }
-  return a;
+  const T = b.table = Solver.table(b.start, b);
+  return b.planner = { moves: (s, w) => T.get(s, w), end: (s, w) => {
+    let a = s;
+    for (let d = T.get(a, w); d > 0; d--) {
+      w = w || b.shapes.some(x => Solver.isDone(a, x));
+      step: for (const L of b.lines) for (const side of [1, -1]) {
+        if ((L.end && L.end !== side) || (L.nap.includes(side) && !w)) continue;
+        const n = Solver.push(a, side === 1 ? L.cells : [...L.cells].reverse()); if (T.get(n, w) === d - 1) { a = n; break step; }
+      }
+    }
+    return a;
+  } };
 }
 // What the customer wants, read off the shortest way to finish from this board. Big shapes come first because they settle the rest.
 function orderFrom(s, best, awake) {
-  const a = finish(s, best, awake), right = i => Solver.isDone(s, board.shapes[i]) && s[board.shapes[i][0]] === a[board.shapes[i][0]];
+  const a = best.end(s, awake), right = i => Solver.isDone(s, board.shapes[i]) && s[board.shapes[i][0]] === a[board.shapes[i][0]];
   const open = board.shapes.map((c, i) => i).filter(i => !right(i) && !board.pins.some(p => board.shapes[i].includes(p)));
   // a toothpick already shows its shape's colour; with one shape left over there is nothing more to tell
   if (open.length + (board.pins.length ? 0 : 1) < 2 || board.shapes.length < 2) return [];
@@ -820,6 +861,6 @@ addEventListener('resize', layout);
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 $('snd').setAttribute('aria-pressed', !muted); start(clamp(+saved.last || 0, 0, LEVELS.length - 1)); requestAnimationFrame(frame);
-window.game = { get woken() { return woken; }, get wishes() { return wishes; }, set fails(n) { fails = n; }, guest, jelly, get state() { return { lvl, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, get best() { return LEVELS.map(L => { const b = build(L); return [L.best, Solver.table(b.start, b).get(b.start)]; }); }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
+window.game = { get woken() { return woken; }, get wishes() { return wishes; }, set fails(n) { fails = n; }, guest, jelly, get state() { return { lvl, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
 }
 </script></body></html>

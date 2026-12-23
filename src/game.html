@@ -160,8 +160,8 @@ function build(L) { // flat lists of cells, shapes and lines for one level
     const o = b.at.length, S = SHAPES[kind];
     b.shapes.push(S.cells.map((_, i) => o + i));
     S.cells.forEach(([cx, cy], i) => { b.at.push([x + cx, y + cy]); b.start.push(+colours[i]); });
-    if (opt.pin !== undefined) b.pins.push(o + opt.pin);
-    S.lines.forEach((l, n) => { const [p, q] = [S.cells[l[0]], S.cells[l[1]]]; b.lines.push({ full: l.map(i => o + i), cells: l.filter(i => i !== opt.pin).map(i => o + i), end: (opt.ends || [])[n] || 0, nap: (opt.nap || []).filter(z => z[0] === n).map(z => z[1]), shape: b.shapes.length - 1, dx: q[0] - p[0], dy: q[1] - p[1] }); });
+    const held = [].concat(opt.pin === undefined ? [] : opt.pin); held.forEach(p => b.pins.push(o + p));
+    S.lines.forEach((l, n) => { const [p, q] = [S.cells[l[0]], S.cells[l[1]]]; b.lines.push({ full: l.map(i => o + i), cells: l.filter(i => !held.includes(i)).map(i => o + i), end: (opt.ends || [])[n] || 0, nap: (opt.nap || []).filter(z => z[0] === n).map(z => z[1]), shape: b.shapes.length - 1, dx: q[0] - p[0], dy: q[1] - p[1] }); });
   }
   b.start.push(L.hand);
   b.w = Math.max(...b.at.map(a => a[0])); b.h = Math.max(...b.at.map(a => a[1]));
@@ -393,10 +393,10 @@ function win(t) {
 function lose(t) {
   over = true; fails++; queue = []; hud();
   at(t, () => { // replay the moves and find the last board that could still be finished in time
-    const b = board, best = b.table || (b.table = Solver.table(b.start, b)), seen = [b.start];
+    const b = board, best = planner(b), seen = [b.start];
     for (const { l, d } of hist) seen.push(Solver.push(seen[seen.length - 1], ordered(l, d)));
-    let i = hist.length - 1; while (i > 0 && best.get(seen[i], hist[i].woken) > limit - i) i--;
-    const bad = hist[i], last = seen[seen.length - 1], end = finish(seen[i], best, bad.woken), why = b.shapes.some(c => Solver.isDone(last, c) && last[c[0]] !== end[c[0]]) ? lookAt(last) : null; // a shape was closed in the wrong flavour
+    let i = 0; for (let far = hist.length; far - i > 1;) { const mid = (i + far) >> 1; if (best.moves(seen[mid], hist[mid].woken, limit - mid) <= limit - mid) i = mid; else far = mid; }
+    const bad = hist[i], last = seen[seen.length - 1], end = best.end(seen[i], bad.woken), why = b.shapes.some(c => Solver.isDone(last, c) && last[c[0]] !== end[c[0]]) ? lookAt(last) : null; // a shape was closed in the wrong flavour
     mood('sad'); sfx.lose(); sheet('Hamlen bitti', why ? 'Az kalmıştı! O ana dön, 2 hamle de bizden.' : i ? `${i + 1}. hamleye kadar yetişiyordu, orada kaçtı. O ana dön, 2 hamle de bizden.` : 'İlk hamlede kaçtı. Başa dön, 2 hamle de bizden.',
       'O ana dön', () => rewind(i, bad, why), 'Baştan başla', () => start(lvl)); offer(seen[i], best, bad.woken); });
 }
@@ -406,20 +406,29 @@ function lookAt(s) {
   if (board.pins.length) return 'Kürdanlı jöle, kalıbının rengini söyler.';
   return open.some(c => c.length === most) && board.shapes.some(c => c.length < most) ? 'Büyük kalıba hangi meyveden yeter?' : 'Kalan meyveler kalan kalıba yeter mi?';
 }
-function finish(s, best, awake) { // the finished board at the end of the shortest way
-  let a = s, w = awake;
-  for (let d = best.get(a, w); d > 0; d--) {
-    w = w || board.shapes.some(x => Solver.isDone(a, x));
-    step: for (const L of board.lines) for (const side of [1, -1]) {
-      if ((L.end && L.end !== side) || (L.nap.includes(side) && !w)) continue;
-      const n = Solver.push(a, side === 1 ? L.cells : [...L.cells].reverse()); if (best.get(n, w) === d - 1) { a = n; break step; }
-    }
+// how far a board is from finished, and what the finished board looks like: exact on small boards, a good short way on full ones
+function planner(b) {
+  if (b.planner) return b.planner;
+  if (new Set(b.start).size ** b.start.length > 6e6) {
+    const known = new Map(), find = (s, w, most = 60) => { const k = s.join('') + !!w; if (!known.has(k)) known.set(k, Solver.search(s, b, w, most)); return known.get(k); };
+    return b.planner = { moves: (s, w, most) => find(s, w, most).moves, end: (s, w) => find(s, w).end || find(b.start, false).end };
   }
-  return a;
+  const T = b.table = Solver.table(b.start, b);
+  return b.planner = { moves: (s, w) => T.get(s, w), end: (s, w) => {
+    let a = s;
+    for (let d = T.get(a, w); d > 0; d--) {
+      w = w || b.shapes.some(x => Solver.isDone(a, x));
+      step: for (const L of b.lines) for (const side of [1, -1]) {
+        if ((L.end && L.end !== side) || (L.nap.includes(side) && !w)) continue;
+        const n = Solver.push(a, side === 1 ? L.cells : [...L.cells].reverse()); if (T.get(n, w) === d - 1) { a = n; break step; }
+      }
+    }
+    return a;
+  } };
 }
 // What the customer wants, read off the shortest way to finish from this board. Big shapes come first because they settle the rest.
 function orderFrom(s, best, awake) {
-  const a = finish(s, best, awake), right = i => Solver.isDone(s, board.shapes[i]) && s[board.shapes[i][0]] === a[board.shapes[i][0]];
+  const a = best.end(s, awake), right = i => Solver.isDone(s, board.shapes[i]) && s[board.shapes[i][0]] === a[board.shapes[i][0]];
   const open = board.shapes.map((c, i) => i).filter(i => !right(i) && !board.pins.some(p => board.shapes[i].includes(p)));
   // a toothpick already shows its shape's colour; with one shape left over there is nothing more to tell
   if (open.length + (board.pins.length ? 0 : 1) < 2 || board.shapes.length < 2) return [];
@@ -714,6 +723,6 @@ addEventListener('resize', layout);
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 $('snd').setAttribute('aria-pressed', !muted); start(clamp(+saved.last || 0, 0, LEVELS.length - 1)); requestAnimationFrame(frame);
-window.game = { get woken() { return woken; }, get wishes() { return wishes; }, set fails(n) { fails = n; }, guest, jelly, get state() { return { lvl, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, get best() { return LEVELS.map(L => { const b = build(L); return [L.best, Solver.table(b.start, b).get(b.start)]; }); }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
+window.game = { get woken() { return woken; }, get wishes() { return wishes; }, set fails(n) { fails = n; }, guest, jelly, get state() { return { lvl, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
 }
 </script></body></html>

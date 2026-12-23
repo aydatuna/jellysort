@@ -14,10 +14,11 @@ const OUT = process.env.OUT || '/tmp', part = process.argv[2] === undefined ? nu
     if (part !== null && l % (+process.env.PARTS || 4) !== part) continue;
     await page.evaluate(l => game.start(l), l); await page.waitForTimeout(950); await page.screenshot({ path: `${OUT}/o${l + 1}.png` });
     const { s, bd, L } = await page.evaluate(() => ({ s: game.state.s, bd: { shapes: game.board.shapes, lines: game.board.lines, pins: game.board.pins }, L: LEVELS[game.state.lvl] }));
-    let st = [...s].map(Number); const T = S.table(st, bd); let d = T.get(st), woken = false; if (d !== L.best) bad.push(`${l + 1}: best ${d}, written ${L.best}`);
+    let st = [...s].map(Number); const big = new Set(st).size ** st.length > 6e6, found = big && S.search(st, bd, true, 60, 1500), T = !big && S.table(st, bd); let d = big ? found.moves : T.get(st), woken = false; if (d !== L.best) bad.push(`${l + 1}: best ${d}, written ${L.best}`);
     while (d > 0) {
       let hit = null; woken = woken || bd.shapes.some(x => S.isDone(st, x));
-      for (const reopen of [false, true]) bd.lines.forEach((q, i) => { for (const k of [1, -1]) { if (hit || (q.end && q.end !== k) || S.isDone(st, bd.shapes[q.shape]) !== reopen || (q.nap.includes(k) && !woken)) continue; const n = S.push(st, k === 1 ? q.cells : [...q.cells].reverse()); if (T.get(n, woken) === d - 1) hit = [i, k, n, reopen]; } });
+      if (big) { const [i, k] = found.way[L.best - d], q = bd.lines[i]; hit = [i, k, S.push(st, k === 1 ? q.cells : [...q.cells].reverse()), S.isDone(st, bd.shapes[q.shape])]; }
+      else for (const reopen of [false, true]) bd.lines.forEach((q, i) => { for (const k of [1, -1]) { if (hit || (q.end && q.end !== k) || S.isDone(st, bd.shapes[q.shape]) !== reopen || (q.nap.includes(k) && !woken)) continue; const n = S.push(st, k === 1 ? q.cells : [...q.cells].reverse()); if (T.get(n, woken) === d - 1) hit = [i, k, n, reopen]; } });
       const [a, h] = await page.evaluate(([l, k]) => [game.arrow(l, k), game.dish], hit);
       if (d % 2 && !hit[3]) await page.touchscreen.tap(a.x, a.y);
       else { // carry it there, finger a little below the arrow because the jelly rides above the finger
