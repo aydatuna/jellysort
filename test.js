@@ -1,4 +1,4 @@
-// Plays every order in a real browser through its on-screen arrows, using the solver's shortest route.
+// Plays every order in a real browser by carrying the jelly and by tapping arrows in turn, using the solver's shortest route.
 // CHROME=/path/to/chrome OUT=folder/for/screenshots node test.js [part, of PARTS=4]
 const { chromium } = require('playwright-core'), fs = require('fs'), S = require('./src/solver.js');
 const OUT = process.env.OUT || '/tmp', part = process.argv[2] === undefined ? null : +process.argv[2];
@@ -7,6 +7,7 @@ const OUT = process.env.OUT || '/tmp', part = process.argv[2] === undefined ? nu
   const page = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('file://' + __dirname + '/docs/index.html'); await page.waitForTimeout(500);
+  const cdp = await page.context().newCDPSession(page), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   const state = () => page.evaluate(() => game.state);
   const N = await page.evaluate(() => LEVELS.length); let ok = 0;
   for (let l = 0; l < N; l++) {
@@ -17,7 +18,10 @@ const OUT = process.env.OUT || '/tmp', part = process.argv[2] === undefined ? nu
     while (d > 0) {
       let hit = null;
       bd.lines.forEach((q, i) => { for (const k of [1, -1]) { if (hit || (q.end && q.end !== k) || S.isDone(st, bd.shapes[q.shape]) || (q.nap.includes(k) && !bd.shapes.some(x => S.isDone(st, x)))) continue; const n = S.push(st, k === 1 ? q.cells : [...q.cells].reverse()); if (T.get(n.join('')) === d - 1) hit = [i, k, n]; } });
-      const a = await page.evaluate(([l, k]) => game.arrow(l, k), hit); await page.touchscreen.tap(a.x, a.y); st = hit[2]; d--; await page.waitForTimeout(230);
+      const [a, h] = await page.evaluate(([l, k]) => [game.arrow(l, k), game.dish], hit);
+      if (d % 2) await page.touchscreen.tap(a.x, a.y);
+      else { // carry it there, finger a little below the arrow because the jelly rides above the finger
+        await touch('touchStart', h.x, h.y); for (let i = 1; i <= 5; i++) { await touch('touchMove', h.x + (a.x - h.x) * i / 5, h.y + (a.y + 23 - h.y) * i / 5); await page.waitForTimeout(12); } await touch('touchEnd'); } st = hit[2]; d--; await page.waitForTimeout(260);
       if ((await state()).s !== st.join('')) { bad.push(`${l + 1}: screen and solver disagree`); break; }
     }
     await page.waitForTimeout(450); const e = await state(); if (e.over && e.locked.every(Boolean)) ok++; else bad.push(`${l + 1}: not won`);
