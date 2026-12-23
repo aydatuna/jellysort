@@ -1,0 +1,26 @@
+// Plays every order in a real browser through its on-screen arrows, using the solver's shortest route.
+// CHROME=/path/to/chrome OUT=folder/for/screenshots node test.js [part, of PARTS=4]
+const { chromium } = require('playwright-core'), fs = require('fs'), S = require('./src/solver.js');
+const OUT = process.env.OUT || '/tmp', part = process.argv[2] === undefined ? null : +process.argv[2];
+(async () => {
+  const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' }), errors = [], bad = [];
+  const page = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  page.on('pageerror', e => errors.push(e.message));
+  await page.goto('file://' + __dirname + '/docs/index.html'); await page.waitForTimeout(500);
+  const state = () => page.evaluate(() => game.state);
+  const N = await page.evaluate(() => LEVELS.length); let ok = 0;
+  for (let l = 0; l < N; l++) {
+    if (part !== null && l % (+process.env.PARTS || 4) !== part) continue;
+    await page.evaluate(l => game.start(l), l); await page.waitForTimeout(950); await page.screenshot({ path: `${OUT}/o${l + 1}.png` });
+    const { s, bd, L } = await page.evaluate(() => ({ s: game.state.s, bd: { shapes: game.board.shapes, lines: game.board.lines, pins: game.board.pins }, L: LEVELS[game.state.lvl] }));
+    let st = [...s].map(Number); const T = S.table(st, bd); let d = T.get(s); if (d !== L.best) bad.push(`${l + 1}: best ${d}, written ${L.best}`);
+    while (d > 0) {
+      let hit = null;
+      bd.lines.forEach((q, i) => { for (const k of [1, -1]) { if (hit || (q.end && q.end !== k) || S.isDone(st, bd.shapes[q.shape]) || (q.nap.includes(k) && !bd.shapes.some(x => S.isDone(st, x)))) continue; const n = S.push(st, k === 1 ? q.cells : [...q.cells].reverse()); if (T.get(n.join('')) === d - 1) hit = [i, k, n]; } });
+      const a = await page.evaluate(([l, k]) => game.arrow(l, k), hit); await page.touchscreen.tap(a.x, a.y); st = hit[2]; d--; await page.waitForTimeout(230);
+      if ((await state()).s !== st.join('')) { bad.push(`${l + 1}: screen and solver disagree`); break; }
+    }
+    await page.waitForTimeout(450); const e = await state(); if (e.over && e.locked.every(Boolean)) ok++; else bad.push(`${l + 1}: not won`);
+  }
+  console.log('won', ok, 'problems', bad, 'errors', errors); await b.close();
+})();
