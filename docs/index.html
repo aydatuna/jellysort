@@ -26,9 +26,10 @@ h1{margin:0;font-size:26px;font-weight:800;line-height:1.1}
 #n{display:block;font-size:40px;font-weight:800;line-height:.95;font-variant-numeric:tabular-nums}
 #n.low{color:#ffd23e}
 .moves span{font-size:15px}
-#pips{display:flex;gap:6px;margin:10px 0 0 1px}
-#pips i{width:9px;height:9px;border-radius:5px;background:#0a6d69}
-#pips .won{background:#fff}#pips .on{width:18px;background:#ffd23e}
+#pips{display:flex;gap:4.5px;margin:10px 0 0 1px}
+#pips i{width:8px;height:8px;border-radius:5px;background:#0a6d69}
+#pips .won{background:#fff}#pips .on{width:16px;background:#ffd23e}
+#pips{align-items:center;height:20px;margin-top:5px}#pips b{display:flex;align-items:center;gap:3px;margin-left:5px;font-size:16px;line-height:1}#pips svg{width:20px;height:20px}
 #tip{position:absolute;max-width:min(270px,68vw);padding:8px 15px 7px;border-radius:18px;background:#f0fffb;color:#123c46;font-size:16.5px;line-height:1.2;text-wrap:balance;transform-origin:0 80%;transition:opacity .2s,transform .35s cubic-bezier(.3,1.6,.5,1)}
 #tip::before{content:"";position:absolute;left:-7px;bottom:13px;border:8px solid transparent;border-right-color:#f0fffb;border-left:0}
 #tip.off{opacity:0;transform:scale(.6)}
@@ -38,7 +39,7 @@ h1{margin:0;font-size:26px;font-weight:800;line-height:1.1}
 .tools button:active,.sheet button:active{transform:scale(.94)}
 .tools button:disabled{opacity:.4}
 .icons{display:flex;gap:6px;margin-left:auto}.moves{margin-left:8px}
-@media(max-width:400px){#tag{font-size:12.5px;padding:2px 7px}}@media(max-width:379px){#lv{font-size:19px}}
+@media(max-width:400px){#tag{font-size:12.5px;padding:2px 7px}#pips{gap:3px}#pips i{width:7px;height:7px}#pips .on{width:14px}#pips svg{width:18px;height:18px}#pips b{font-size:15px}}@media(max-width:379px){#lv{font-size:19px}}
 .icons button{width:44px;height:44px;padding:0;border-radius:15px;background:#0a6d69;color:#fff;display:grid;place-items:center}
 .icons svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #snd[aria-pressed=false] .on{display:none}#snd[aria-pressed=true] .no{display:none}
@@ -61,7 +62,19 @@ h1{margin:0;font-size:26px;font-weight:800;line-height:1.1}
 .sheet h2{margin:0;font-size:30px;font-weight:800;line-height:1.1}
 .sheet p{margin:8px auto 18px;max-width:22em;text-wrap:balance}
 .sheet button{display:block;width:100%;min-height:58px;border-radius:20px;font-size:20px;font-weight:700;background:#e92c5f;color:#fff}
-.sheet #b2{background:none;color:#1d2f4a;font-size:17px;min-height:48px;margin-top:4px}
+.sheet #b2{background:none;color:inherit;font-size:17px;min-height:48px;margin-top:4px}
+#order{position:static;display:block;width:100%;height:112px}
+.sheet.won{color:#4a2b00;background:radial-gradient(circle at 50% 78px,rgba(255,255,255,.9),rgba(255,255,255,.55) 110px,rgba(255,255,255,0) 215px),repeating-conic-gradient(from -6deg at 50% 78px,#ffd23e 0 12deg,#ffde6b 12deg 24deg)}
+.sheet.won h2{font-size:40px;margin-top:6px}.sheet.won p{font-size:19px;margin-top:4px}
+.sheet.won.up h2{animation:pop .6s .25s both cubic-bezier(.3,1.7,.5,1)}
+.sheet.won::after{background:#ffd23e}
+.sheet.lost{color:#123c46;background:#e3f6f0;transition-timing-function:ease-out;box-shadow:0 0 0 0 rgba(4,70,67,0)}
+.sheet.lost.up{box-shadow:0 0 0 200vmax rgba(4,70,67,.38);transition:transform .55s ease-out,box-shadow .55s}
+.sheet.lost h2{font-size:27px;margin-top:8px}.sheet.lost #b1{background:#0a6d69}.sheet.lost::after{background:#e3f6f0}
+#run{display:flex;align-items:center;justify-content:center;gap:8px;width:fit-content;margin:-6px auto 18px;padding:6px 16px 5px 11px;border-radius:16px;font-size:16px;line-height:1.2;background:#fff}
+#run svg{width:26px;height:26px;flex:none}.sheet.lost #run{background:none;padding:0;margin-top:-10px}#run path:first-child{stroke:#e0b98a;stroke-width:1.2}
+@keyframes pop{from{transform:scale(.4);opacity:0}}
+@media(prefers-reduced-motion:reduce){.sheet.won.up h2{animation:none}}
 button:focus-visible{outline:3px solid #ffd23e;outline-offset:2px}
 </style></head><body>
 <canvas id="c" aria-label="Oyun tahtası. Yukarı ve aşağı ok sırayı seçer, sağ ok baştan, sol ok sondan iter."></canvas>
@@ -74,7 +87,7 @@ button:focus-visible{outline:3px solid #ffd23e;outline-offset:2px}
  <div class="tools"><button id="undo"></button><button id="again"><b>Baştan</b>başla</button></div>
 </div>
 <div id="book" role="dialog" aria-label="Sipariş defteri"><div><div class="t"><h2>Sipariş defteri</h2><button id="close">Kapat</button></div><div id="pages"></div></div></div>
-<div class="sheet" id="sheet" role="dialog" aria-labelledby="sh"><h2 id="sh"></h2><p id="sp"></p><button id="b1"></button><button id="b2"></button></div>
+<div class="sheet" id="sheet" role="dialog" aria-labelledby="sh"><canvas id="order" aria-hidden="true"></canvas><h2 id="sh"></h2><p id="sp"></p><div id="run"></div><button id="b1"></button><button id="b2"></button></div>
 <script>
 // Reads an order and finds short ways to finish it.
 // An order is drawn as a map: one letter per cell, the letter says which fruit that cell wants (s strawberry, l lemon, b blueberry, p pear, g grapes),
@@ -229,9 +242,9 @@ const easeOut = u => 1 - (1 - u) ** 3, easeIn = u => u * u, back = u => 1 + 2.4 
 
 let W, H, dpr, P, S, ox, oy, handX, handY; // layout
 const load = () => { try { return JSON.parse(localStorage.getItem('jellysort-2')) || {}; } catch { return {}; } };
-const save = () => { try { localStorage.setItem('jellysort-2', JSON.stringify({ last: lvl, won: [...won], muted })); } catch {} };
+const save = () => { try { localStorage.setItem('jellysort-2', JSON.stringify({ last: lvl, won: [...won], tried: [...tried], streak, muted })); } catch {} };
 let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, over, warn, busy = 0, queue = [], trayB = 0, press = null, sel = -1, nudge = 0;
-let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, flaps = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), muted = !!saved.muted, dishKick = 0, run = 0;
+let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, flaps = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), tried = new Set(saved.tried || []), streak = saved.streak || 0, muted = !!saved.muted, dishKick = 0, run = 0;
 
 // ---------- sound (all synthesised) ----------
 let ac, out;
@@ -266,7 +279,7 @@ const sfx = {
   land: () => tone(260, 150, .08, .22),
   merge: k => { stick(4); [0, 2, 4, 5, 7].forEach((n, i) => tone(SCALE[n] * (1 + k * .0595 * 2), SCALE[n] * (1 + k * .0595 * 2), .5, .24, 'triangle', .06 + i * .055)); },
   win: () => [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone(f, f, .8, .24, 'triangle', i * .09); tone(f / 2, f / 2, .8, .16, 'sine', i * .09); }),
-  lose: () => { tone(300, 220, .3, .25, 'triangle'); tone(240, 150, .5, .25, 'triangle', .2); },
+  lose: () => [[392, 0], [329.63, .17], [440, .42]].forEach(([f, t]) => tone(f, f, .5, .2, 'sine', t)), // a sigh that ends on a lift
   back: () => tone(330, 480, .07, .2),
 };
 const buzz = ms => { try { navigator.vibrate && !muted && navigator.vibrate(ms); } catch {} };
@@ -422,6 +435,7 @@ function draw(p, dx = 0, dy = 0) {
 
 // ---------- rules ----------
 function start(n) {
+  if (hist && hist.length && !won.has(lvl)) tried.add(lvl); // started over or walked away: the next go is no longer a first try
   lvl = n; run++; events = []; queue = []; bits = []; press = null; sel = -1; over = false; warn = null; busy = 0; mood('calm');
   const L = LEVELS[n]; board = build(L);
   cells = board.start.slice(0, -1).map(make); hand = make(board.start[board.start.length - 1]);
@@ -447,7 +461,7 @@ function hud() {
   $('n').className = left <= 2 ? 'low' : '';
   document.querySelector('.moves').style.display = limit === Infinity ? 'none' : ''; document.querySelector('.tools').style.visibility = lvl < 2 ? 'hidden' : '';
   $('undo').innerHTML = `<b>Geri al</b>${undos} hak`; $('undo').disabled = !undos || !hist.length || over;
-  const ten = lvl - lvl % 10; $('pips').innerHTML = LEVELS.slice(ten, ten + 10).map((_, i) => `<i class="${ten + i === lvl ? 'on' : won.has(ten + i) ? 'won' : ''}"></i>`).join('');
+  const ten = lvl - lvl % 10; $('pips').innerHTML = LEVELS.slice(ten, ten + 10).map((_, i) => `<i class="${ten + i === lvl ? 'on' : won.has(ten + i) ? 'won' : ''}"></i>`).join('') + (streak > 1 ? `<b aria-label="İlk denemede bitirme serin ${streak}">${HAT}${streak}</b>` : '');
 }
 const home = c => cells[c].k === board.goal[c], settled = () => cells.filter((_, c) => home(c)).length;
 function check() { cells.forEach((p, c) => { p.home = home(c); }); locked = board.shapes.map(m => m.every(home)); hand.home = false; }
@@ -497,19 +511,29 @@ function unpush(fast) { // exact reverse of the last push
   hand.q = [{ t: now + dur, dur: 70, ...m, ease: easeOut }, { t: now + dur + 70, dur: 170, ...dish, ...bow(l, d, m, dish), ease: easeOut }];
   flapOut(l, -d); sfx.back(); busy = now + dur + 60; hud();
 }
+// finishing orders on the first try, one after another, earns a title
+const TITLES = [[3, 'Kalfa'], [5, 'Usta şef'], [10, 'Efsane şef']];
+const HAT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20.5h12v-6.2a4.8 4.8 0 1 0-1.7-9.2 5 5 0 0 0-8.6 0A4.8 4.8 0 1 0 6 14.3z" fill="#fff"/><path d="M6 17.2h12v3.3a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z" fill="#ee2a5f"/></svg>';
 function win(t) {
-  over = true; won.add(lvl); save(); const spare = limit - hist.length;
+  const first = !won.has(lvl) && !tried.has(lvl), spare = limit - hist.length, last = lvl === LEVELS.length - 1; if (first) streak++;
+  over = true; won.add(lvl); save(); const title = first && !last && TITLES.find(q => q[0] === streak), next = TITLES.find(q => q[0] > streak);
   at(t, () => { mood('happy'); guest.hv = -420; at(performance.now() + 620, () => guest.hv = -330); sfx.win(); buzz([20, 40, 40]); burst(handX, handY, hand.k, 34, 20); hand.big = 0; for (let i = 0; i < 5; i++) burst(W * Math.random(), H * .3, i, 10, 40); hud(); });
-  const last = lvl === LEVELS.length - 1;
-  at(t + 750, () => sheet('Sipariş hazır!', (spare === Infinity ? ['Bu kadar basit.', 'Her çıkan jöle bir sonrakinin eksiğiydi.', 'Ortadaki jöleyi de çözdün.'][lvl] : spare ? `${spare} hamlen arttı.` : 'Son hamlede yetişti.') + (last ? ' 50 siparişin hepsi tamam, jölehane kapanabilir!' : ''),
-    last ? 'Sipariş defterini aç' : 'Sıradaki sipariş', () => last ? openBook() : leave(lvl + 1), 'Bu siparişi tekrar hazırla', () => start(lvl)));
+  for (let i = 0; i < 9; i++) at(t + 800 + i * 230, () => burst(W * Math.random(), H * (.1 + .3 * Math.random()), Math.random() * 5 | 0, 9, 30)); // fruit keeps popping behind the card
+  const note = title ? `${streak} siparişi üst üste ilk denemede bitirdin.` : spare === Infinity ? ['Bu kadar basit.', 'Her çıkan jöle bir sonrakinin eksiğiydi.', 'Ortadaki jöleyi de çözdün.'][lvl] : spare ? `${spare} hamlen arttı.` : 'Son hamlede yetişti.';
+  if (title) at(t + 1500, () => { sfx.merge(7); buzz(25); });
+  at(t + 750, () => sheet(title ? 'won chef' : 'won', title ? title[1] + '!' : 'Sipariş hazır!', note + (last ? ' 50 siparişin hepsi tamam, jölehane kapanabilir!' : ''),
+    last ? 'Sipariş defterini aç' : 'Sıradaki sipariş', () => last ? openBook() : leave(lvl + 1), 'Bu siparişi tekrar hazırla', () => start(lvl),
+    title || !first || streak < 2 ? '' : next ? `Serin ${streak} oldu. ${next[1]} için ${next[0] - streak} sipariş daha.` : `Efsane şef serisi: ${streak} sipariş`));
 }
 function lose(t) {
+  const run = won.has(lvl) ? 0 : streak; if (!won.has(lvl)) { streak = 0; tried.add(lvl); save(); }
   over = true; queue = []; hud();
   at(t, () => { // replay the moves and find the last board that could still be finished in time
     const seen = [board.start]; for (const { l, d } of hist) seen.push(Solver.push(seen[seen.length - 1], ordered(l, d)));
     let i = 0; for (let far = hist.length; far - i > 1;) { const mid = (i + far) >> 1; if (movesFrom(seen[mid], limit - mid) <= limit - mid) i = mid; else far = mid; }
-    mood('sad'); sfx.lose(); sheet('Hamlen bitti', i ? `${i + 1}. hamleye kadar yetişiyordu, orada kaçtı. O ana dön, 2 hamle de bizden.` : 'İlk hamlede kaçtı. Başa dön, 2 hamle de bizden.', 'O ana dön', () => rewind(i, hist[i]), 'Baştan başla', () => start(lvl)); });
+    const left = locked.filter(k => !k).length, near = left === 1 || cells.length - settled() <= 2;
+    mood('sad'); at(performance.now() + 1300, () => over && mood('calm')); sfx.lose();
+    sheet('lost', near ? 'Çok az kalmıştı!' : 'Bu sefer yetişmedi', (left === 1 ? 'Hamlen bitti, geriye tek kalıp kaldı.' : 'Hamlen bitti.') + ' Yetişebildiğin son ana dön, 2 hamle de bizden.', 'O ana dön', () => rewind(i, hist[i]), 'Baştan başla', () => start(lvl), run > 2 ? `${run} siparişlik güzel bir seriydi.` : ''); });
 }
 // how far a board is from finished: exact on small boards, a good short way on full ones
 function movesFrom(s, most) {
@@ -529,9 +553,40 @@ function openBook() { // every order stays open, so anyone can jump to any of th
   $('book').classList.add('up'); const on = $('pages').querySelector('.on'); $('book').scrollTop = 0; on && on.scrollIntoView({ block: 'nearest' });
 }
 $('pages').onclick = e => { const b = e.target.closest('button'); if (b) { wake(); $('book').classList.remove('up'); leave(+b.dataset.n); } };
-function sheet(h, p, b1, f1, b2, f2) {
+function sheet(kind, h, p, b1, f1, b2, f2, run) { // run: a line about the streak
+  $('sheet').className = 'sheet ' + kind; void $('sheet').offsetWidth; card = { won: kind !== 'lost', chef: kind === 'won chef', t: performance.now() };
+  const box = card.box = board.shapes.map(m => { const q = m.map(pos), x = q.map(p => p.x), y = q.map(p => p.y), x0 = Math.min(...x) - P / 2, y0 = Math.min(...y) - P / 2; return { x0, y0, w: Math.max(...x) + P / 2 - x0, h: Math.max(...y) + P / 2 - y0 }; });
+  const tall = Math.max(...box.map(b => b.h)), gap = card.gap = 14, k = card.k = Math.min(.62, 80 / tall, ($('order').clientWidth - 8 - gap * (box.length - 1)) / box.reduce((a, b) => a + b.w, 0));
+  $('order').style.height = tall * k + (card.chef ? 64 : 34) + 'px';
+  $('run').innerHTML = run ? HAT + run : ''; $('run').style.display = run ? '' : 'none';
   $('sh').textContent = h; $('sp').textContent = p; $('b1').textContent = b1; $('b2').textContent = b2;
   $('b1').onclick = f1; $('b2').onclick = f2; $('sheet').classList.add('up');
+}
+// the moulds of this order, side by side on the card: finished ones as whole jellies, the others as full as they got
+let card;
+function drawCard(now) {
+  const cv = $('order'), w = cv.clientWidth, h = cv.clientHeight, c = cv.getContext('2d'), t = (now - card.t) / 1000;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const { box, k, gap } = card, foot = h - 12;
+  let x = (w - k * box.reduce((a, b) => a + b.w, 0) - gap * (box.length - 1)) / 2;
+  board.shapes.forEach((m, i) => {
+    const b = box[i], u = t - .3 - i * .13, beat = (t - 1.1 - i * .13) % 1.9, whole = locked[i];
+    let hop = 0, sq = 0, big = 1;
+    if (card.won && !CALM) { big = clamp(u * 5, 0, 1); sq = u > 0 ? Math.exp(-6 * u) * Math.sin(u * 20) * .28 : 0; if (beat > 0 && beat < .42) hop = Math.sin(beat / .42 * Math.PI) * 15; else if (beat >= .42) sq += Math.exp(-9 * (beat - .42)) * Math.sin((beat - .42) * 22) * .16; }
+    c.save(); c.translate(x + b.w * k / 2, foot - hop); c.scale((1 + sq) * big, (1 - sq) * big);
+    if (card.chef && i === box.length >> 1) { const v = CALM ? 1 : clamp((t - .75) / .3, 0, 1); c.save(); c.globalAlpha = clamp(v * 3, 0, 1); c.translate(0, -b.h * k + 7 - (1 - v * v) * 60); hat(c, 46); c.restore(); c.globalAlpha = 1; }
+    c.scale(k, k); c.translate(-b.x0 - b.w / 2, -b.y0 - b.h);
+    if (whole) { const s = melted(i, board.goal[m[0]]); c.drawImage(s.o, s.x - s.w / 2, s.y - s.h / 2, s.w, s.h); }
+    else { well(c, m); for (const n of m) if (home(n)) { const s = jelly(cells[n].k, S), p = pos(n); c.drawImage(s.o, p.x - s.w / 2, p.y - s.h / 2, s.w, s.h); } }
+    c.restore(); x += b.w * k + gap;
+  });
+}
+function hat(c, w) { // a chef's hat, its band resting on 0
+  const s = w / 24; c.save(); c.scale(s, s); c.translate(-12, -21.5);
+  c.fillStyle = '#fff'; c.strokeStyle = '#e0b98a'; c.lineWidth = .9; const p = new Path2D('M6 20.5h12v-6.2a4.8 4.8 0 1 0-1.7-9.2 5 5 0 0 0-8.6 0A4.8 4.8 0 1 0 6 14.3z'); c.stroke(p); c.fill(p);
+  c.beginPath(); c.moveTo(9.6, 12); c.lineTo(9.9, 15.5); c.moveTo(14.4, 12); c.lineTo(14.1, 15.5); c.lineCap = 'round'; c.stroke();
+  c.fillStyle = '#ee2a5f'; c.beginPath(); c.roundRect(5.7, 17.2, 12.6, 4.3, 1.3); c.fill(); c.restore();
 }
 function burst(x, y, k, n, spread) {
   if (CALM) return;
@@ -638,12 +693,13 @@ function drawTray(g) {
   }
   g.save(); g.translate(0, P * .035); g.fillStyle = '#f0fffb'; outline(g, board.at.map((_, c) => c), P * .54, P * .26); g.fill(); g.restore();
   g.fillStyle = '#dcf4ee'; outline(g, board.at.map((_, c) => c), P * .5, P * .22); g.fill(); // ridges between touching moulds
-  board.shapes.forEach(m => {
-    const [lt, base, deep] = COLOURS[board.goal[m[0]]];
-    g.fillStyle = mix(base, deep, .35); outline(g, m, P * .482, P * .2); g.fill(); // the wall in shade, then the floor
-    g.save(); g.clip(); g.translate(0, P * .07); g.fillStyle = mix(base, '#ffffff', .42); outline(g, m, P * .482, P * .2); g.fill(); g.restore();
-    for (const c of m) { const p = pos(c); g.save(); g.translate(p.x, p.y + P * .06); shape(g, board.goal[c], P * .19); g.fillStyle = base; g.fill('evenodd'); g.restore(); }
-  });
+  board.shapes.forEach(m => well(g, m));
+}
+function well(g, m) { // one empty mould
+  const [lt, base, deep] = COLOURS[board.goal[m[0]]];
+  g.fillStyle = mix(base, deep, .35); outline(g, m, P * .482, P * .2); g.fill(); // the wall in shade, then the floor
+  g.save(); g.clip(); g.translate(0, P * .07); g.fillStyle = mix(base, '#ffffff', .42); outline(g, m, P * .482, P * .2); g.fill(); g.restore();
+  for (const c of m) { const p = pos(c); g.save(); g.translate(p.x, p.y + P * .06); shape(g, board.goal[c], P * .19); g.fillStyle = base; g.fill('evenodd'); g.restore(); }
 }
 const peek = i => press && press.grab && press.l >= 0 && board.lines[press.l].shapes.includes(i); // a finished mould comes apart while a jelly is held at its line
 function arrows(now) {
@@ -730,7 +786,8 @@ function frame(now) {
   if (hand.big) { const idle = CALM || hand.q.length ? 0 : Math.sin(now / 520) * .012; hand.sq += idle * .12; draw(hand, 0, press && !press.grab ? -7 : 0); }
   bits = bits.filter(b => (b.life -= dt * 1.5) > 0);
   for (const b of bits) { b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.min(1, b.life * 2); g.fillStyle = COLOURS[b.k][1]; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b.x - b.r * .3, b.y - b.r * .35, b.r * .28, 0, 7); g.fill(); }
-  g.globalAlpha = 1; requestAnimationFrame(frame);
+  g.globalAlpha = 1; if ($('sheet').classList.contains('up')) drawCard(now);
+  requestAnimationFrame(frame);
 }
 
 // ---------- input: carry the held jelly to an end of a line. Shortcuts: tap an arrow, tap the end piece of a line, or swipe along a line ----------
