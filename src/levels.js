@@ -1,7 +1,7 @@
 // The 50 orders, ten per customer. How to read the maps is explained at the top of solver.js.
 // best: fewest moves known. moves: best plus room to think and to put a mistake right (none = no limit).
 // Pace: 1-5 calm, 6 a full tray, 7 moulds that touch and share their rows, 11 flaps, 16 a fruit that fits nowhere and stays in the hand,
-// 21 toothpicks; look-ahead peaks at 20, 30, 40 and 50, and a lighter order after every hard one.
+// 21 ice (a frozen jelly that lets go when the first mould is finished); look-ahead peaks at 20, 30, 40 and 50, and a lighter order after every hard one.
 const LEVELS = [
   // ---- customer 1
   { map: 'sss', jelly: 'ssl', hand: 's', best: 1, tag: 'Kolay', tip: 'Bir jöle lütfen! Elindekini oka sürükle.' },
@@ -26,11 +26,11 @@ const LEVELS = [
   { map: 'bbb/b.b/lll/.l.', jelly: 'lbl/l.l/blb/.b.', hand: 'b', lines: 'r0< r2< c0< c2>', best: 5, moves: 10, tag: 'Kolay' },
   { map: '.s./sss/bll/bll', jelly: '.l./lll/sbs/sgs', hand: 'b', lines: '-c2', best: 8, moves: 15, tag: 'Zor' },
   // ---- customer 3
-  { map: 'ppp/ppg/ggg', jelly: 'ggP/ggp/ppp', hand: 'p', best: 5, moves: 10, tag: 'Kolay', tip: 'Kürdanlı jöle yerinden oynamaz.' },
-  { map: 'ssb/lsb/lbb', jelly: 'bSl/bbs/bsl', hand: 'b', lines: '-r0 -r2', best: 6, moves: 11, tag: 'Zor' },
+  { map: 'sss/lll/bbb', jelly: 'lLl/bbb/sss', hand: 'l', best: 7, moves: 12, tag: 'Kolay', tip: 'Donan jöle, ilk kalıp bitince çözülür.' },
+  { map: 'ssb/lsb/lbb', jelly: 'blS/sbs/bls', hand: 'b', lines: 'r0< -r1 c2>', best: 7, moves: 12, tag: 'Zor' },
   { map: 'ssbb/slgb/ssbb', jelly: 'bbss/bgls/bbss', hand: 's', lines: 'r0< c3>', best: 8, moves: 15, tag: 'Zor' },
   { map: 'sss/.l./lll/.l./bbb', jelly: 'blb/.s./sbs/.s./lll', hand: 'l', lines: 'r4> c1<', best: 8, moves: 13, tag: 'Zor' },
-  { map: 'ppp/ssg/sgg/ssg', jelly: 'gss/gSs/gpp/gpp', hand: 's', lines: '-r1 r2> r3<', best: 8, moves: 15, tag: 'Çok zor' },
+  { map: 'ppp/ssg/sgg/ssg', jelly: 'gps/gps/gsp/Gsp', hand: 's', lines: 'r2< c0<', best: 8, moves: 15, tag: 'Zor' },
   { map: 'gg.bb/ggsbb/gg.bb', jelly: 'gb.bg/sbggg/gb.bg', hand: 'b', lines: 'r0> -r0b r1> -r2b c3<', best: 7, moves: 12, tag: 'Zor' },
   { map: 'llll/lbbl/lbbl/llll', jelly: 'blbb/llll/blll/blll', hand: 'l', lines: '-r2 c0<', best: 7, moves: 14, tag: 'Çok zor' },
   { map: '..s../.sss./bbbbb', jelly: '..b../.bbb./ssbss', hand: 'b', lines: 'r2> c1< c2> -c3', best: 6, moves: 11, tag: 'Zor' },
@@ -39,7 +39,7 @@ const LEVELS = [
   // ---- customer 4
   { map: '.l./llg/lgg/.g.', jelly: '.l./ggg/lll/.g.', hand: 'l', lines: '-r1 r2< c0>', best: 6, moves: 11, tag: 'Kolay' },
   { map: 'ssgg/ssgg|llll|pppp', jelly: 'glsp/lgps|ggpp|llss', hand: 'p', lines: '-c0 -c3 r2>', best: 14, moves: 21, tag: 'Zor' },
-  { map: 'gss/ggs/bbg/lbb', jelly: 'bbg/bGb/sgs/gss', hand: 'l', lines: 'r0> r3< c0<', best: 8, moves: 15, tag: 'Zor' },
+  { map: 'gss/ggs/bbg/lbb', jelly: 'sgl/bgB/sgs/bgg', hand: 'b', lines: 'r2< r3> c0> c1< c2>', best: 9, moves: 16, tag: 'Çok zor' },
   { map: 'pp.ss/ppgss/..g..', jelly: 'ps.gp/sspgg/..p..', hand: 's', lines: 'r1< c0< c2< c3> c4> -r0 -r0b', best: 7, moves: 12, tag: 'Orta' },
   { map: 'llb/lbb|sss|ppp/ggg', jelly: 'sps/bgg|lbl|ggb/psp', hand: 'l', lines: "-r1 c0> c1> c2> c0''> c1''> c2''>", best: 14, moves: 21, tag: 'Zor' },
   { map: 'sss/s.s/lll/l.l', jelly: 'lll/l.l/sbs/s.s', hand: 's', lines: 'r2> c0< c2<', best: 8, moves: 13, tag: 'Orta' },
@@ -48,14 +48,14 @@ const LEVELS = [
   { map: 'ppp/lpl/lpl/lll', jelly: 'lll/plp/lll/ppp', hand: 'p', lines: 'c0> -c1 c2<', best: 6, moves: 11, tag: 'Kolay' },
   { map: 'sssl/b.sl/b.ll/bbbl', jelly: 'llps/s.bb/s.bb/llls', hand: 'b', lines: 'c0<', best: 10, moves: 17, tag: 'Çok zor' },
   // ---- customer 5
-  { map: 'bbgg/.bbg/..gg', jelly: 'gbgG/.ggb/..bb', hand: 'b', lines: 'r2< c2< -c1 -c3', best: 6, moves: 11, tag: 'Orta' },
+  { map: 'ssll/.ssl/..ll', jelly: 'llls/.Lls/..ls', hand: 's', lines: 'r1> -r2 -c1', best: 10, moves: 15, tag: 'Orta' },
   { map: 'pgg/ppg/lll|sss|bbb', jelly: 'bpb/gls/sbg|lpl|spg', hand: 'p', lines: 'r1< r3< r4>', best: 13, moves: 20, tag: 'Zor' },
-  { map: 'ppp/g.l/g.l/ggl', jelly: 'gll/p.p/G.g/llp', hand: 'g', lines: 'r3< c0< c2>', best: 9, moves: 16, tag: 'Çok zor' },
+  { map: 'ppp/g.l/g.l/ggl', jelly: 'glp/l.g/l.p/pLg', hand: 'g', lines: 'r3< c0<', best: 9, moves: 16, tag: 'Çok zor' },
   { map: 'g.g/gsg/sss', jelly: 's.s/sps/ggg', hand: 'g', lines: 'r1< r2> c0< -c1', best: 6, moves: 11, tag: 'Orta' },
   { map: 'ggs/g.s/gss|bbb/lll', jelly: 'lbb/l.g/llb|gsg/sgs', hand: 's', lines: "r0> r2> c0< c2< r4< -c0' c1'> -c2'", best: 14, moves: 21, tag: 'Zor' },
   { map: 'ssl/s.l/bbb', jelly: 'blb/b.s/sls', hand: 'b', lines: 'r0> r2>', best: 7, moves: 12, tag: 'Zor' },
-  { map: 'pppp/lssb/lssb', jelly: 'ssll/pppp/ssbB', hand: 's', lines: 'r0< c0> c1> c2>', best: 9, moves: 16, tag: 'Çok zor' },
+  { map: 'pppp/lssb/lssb', jelly: 'sppb/pbsS/lppl', hand: 's', lines: '-c1 -c3', best: 8, moves: 15, tag: 'Çok zor' },
   { map: 'llss/lbbs/llss|pppp|gggg', jelly: 'sbbg/sppg/sppg|gsgs|llll', hand: 'l', lines: 'c0< c3< r4>', best: 16, moves: 23, tag: 'Zor' },
   { map: 'll/pp/bb', jelly: 'pb/lb/lp', hand: 'l', lines: 'r1> -r2 c1<', best: 5, moves: 10, tag: 'Orta' },
-  { map: '.s./lll/lgl/ggg/bbb', jelly: '.l./gbg/gbg/lsl/lBl', hand: 's', lines: 'r2< -c0', best: 10, moves: 17, tag: 'Çok zor', tip: 'Son sipariş! Sana güveniyorum.' },
+  { map: '.s./lll/lgl/ggg/bbb', jelly: '.b./lSl/blb/glg/gsg', hand: 'l', lines: 'r2< c0<', best: 11, moves: 18, tag: 'Çok zor', tip: 'Son sipariş! Sana güveniyorum.' },
 ];

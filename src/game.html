@@ -97,7 +97,7 @@ const easeOut = u => 1 - (1 - u) ** 3, easeIn = u => u * u, back = u => 1 + 2.4 
 let W, H, dpr, P, S, ox, oy, handX, handY; // layout
 const load = () => { try { return JSON.parse(localStorage.getItem('jellysort-2')) || {}; } catch { return {}; } };
 const save = () => { try { localStorage.setItem('jellysort-2', JSON.stringify({ last: lvl, won: [...won], muted })); } catch {} };
-let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, over, warn, busy = 0, queue = [], trayB = 0, press = null, sel = -1, nudge = 0;
+let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, over, warn, busy = 0, queue = [], trayB = 0, thawed = false, chill = 0, press = null, sel = -1, nudge = 0;
 let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, flaps = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), muted = !!saved.muted, dishKick = 0, run = 0;
 
 // ---------- sound (all synthesised) ----------
@@ -150,7 +150,8 @@ const pos = c => ({ x: ox + board.at[c][0] * P, y: oy + board.at[c][1] * P });
 // d = 1 pushes from the first cell towards the last, d = -1 the other way
 const ordered = (l, d) => d === 1 ? board.lines[l].cells : [...board.lines[l].cells].reverse();
 const shut = l => { const m = board.lines[l].shapes; return m.length === 1 && locked[m[0]] && board.alone[m[0]]; }; // a finished mould that no neighbour needs stays closed
-const open = (l, d) => { const L = board.lines[l]; return (!L.end || L.end === d) && !shut(l); }; // can a jelly go in here
+const frozen = l => board.lines[l].ice && !thawed;
+const open = (l, d) => { const L = board.lines[l]; return (!L.end || L.end === d) && !shut(l) && !frozen(l); }; // can a jelly go in here
 const beside = (l, d, far) => { const L = board.lines[l], p = pos(L.full[d === 1 ? 0 : L.full.length - 1]); return { x: p.x - L.dx * d * P * far, y: p.y - L.dy * d * P * far }; };
 const arrow = (l, d) => beside(l, d, .81), mouth = (l, d) => beside(l, d, 1);
 function layout() {
@@ -292,7 +293,7 @@ function start(n) {
   lvl = n; run++; events = []; queue = []; bits = []; press = null; sel = -1; over = false; warn = null; busy = 0; mood('calm');
   const L = LEVELS[n]; board = build(L);
   cells = board.start.slice(0, -1).map(make); hand = make(board.start[board.start.length - 1]);
-  hist = []; limit = L.moves || Infinity; undos = 3; locked = board.shapes.map(() => false); merge = board.shapes.map(() => 0);
+  hist = []; limit = L.moves || Infinity; undos = 3; locked = board.shapes.map(() => false); merge = board.shapes.map(() => 0); thawed = false; chill = 0;
   board.lines.forEach(l => { l.x = l.v = 0; });
   flaps = board.lines.flatMap((L, l) => L.end ? [{ l, d: -L.end, a: 0, v: 0, shake: 0 }] : []);
   save();
@@ -322,8 +323,6 @@ function check() { cells.forEach((p, c) => { p.home = home(c); }); locked = boar
 function bow(l, d, from, to) { const L = board.lines[l], m = mouth(l, d), top = L.dy && d === 1, side = m.x <= W / 2 + 1 ? -1 : 1;
   return { cx: clamp(m.x + (L.dy ? side * P * (top ? 1.9 : .5) : 0), P * .4, W - P * .4), cy: (from.y + to.y) / 2 }; }
 function refuse(l, d) { tone(150, 95, .1, .35); board.lines[l].v += d * 160; }
-// a piece that has to pass a pinned one hops over it
-const hop = (a, b) => Math.hypot(a.x - b.x, a.y - b.y) > P * 1.4 ? { cx: (a.x + b.x) / 2 - (a.x === b.x ? P * .7 : 0), cy: (a.y + b.y) / 2 - (a.x === b.x ? 0 : P * .9) } : {};
 function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by hand
   const L = board.lines[l]; if (over) return;
   if (!open(l, d)) { refuse(l, d); return; }
@@ -332,17 +331,17 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   const list = ordered(l, d), h = hand, N = list.length, o = cells[list[N - 1]], before = settled(), was = locked, lead = dropped ? 45 : PRESENT;
   for (let i = N - 1; i > 0; i--) cells[list[i]] = cells[list[i - 1]];
   cells[list[0]] = h; hand = o;
-  hist.push({ l, d }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
+  hist.push({ l, d, thawed }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
   board.shapes.forEach((m, i) => { if (was[i] && !locked[i]) { merge[i] = 0; at(now + lead, () => { stick(3); m.forEach(c => cells[c].v += 5); }); } });
   // 1. the held piece swings to the mouth of the line, then squeezes in
   const lined = d === 1 ? L.full : [...L.full].reverse(), m = mouth(l, d), wob = L.dx ? 1 : -1;
-  h.q = [{ t: now, dur: lead, x: m.x, y: m.y, ...(dropped ? {} : bow(l, d, h, m)), ease: easeIn }, { t: now + lead, dur: 120, ...pos(list[0]), ...hop(m, pos(list[0])), ease: easeOut }];
+  h.q = [{ t: now, dur: lead, x: m.x, y: m.y, ...(dropped ? {} : bow(l, d, h, m)), ease: easeIn }, { t: now + lead, dur: 120, ...pos(list[0]), ease: easeOut }];
   at(now + lead, () => { sfx.squish(); buzz(8); h.v = -7 * wob; L.v += d * 260; });
   // 2. the push travels through the line as a wave
-  for (let i = 1; i < N; i++) { const p = cells[list[i]], t = now + lead + i * 16; p.q = [{ t, dur: 170, ...pos(list[i]), ...hop(pos(list[i - 1]), pos(list[i])), ease: back }]; at(t, () => p.v = -5.5 * wob); }
+  for (let i = 1; i < N; i++) { const p = cells[list[i]], t = now + lead + i * 16; p.q = [{ t, dur: 170, ...pos(list[i]), ease: back }]; at(t, () => p.v = -5.5 * wob); }
   // 3. the far piece pops out and falls into the hand
   const e = mouth(l, -d), t = now + lead + N * 16, dish = { x: handX, y: handY };
-  o.q = [{ t, dur: 80, ...e, ...hop(pos(list[N - 1]), e), ease: easeOut }, { t: t + 80, dur: RETURN, ...dish, ...bow(l, -d, e, dish), ease: u => u * u * (3 - 2 * u) }];
+  o.q = [{ t, dur: 80, ...e, ease: easeOut }, { t: t + 80, dur: RETURN, ...dish, ...bow(l, -d, e, dish), ease: u => u * u * (3 - 2 * u) }];
   const fresh = settled() - before, n = L.full.filter(home).length, done = board.shapes.map((_, i) => i).filter(i => locked[i] && !was[i]);
   at(t, () => flapOut(l, -d)); at(t + 20, () => { sfx.pop(clamp(n, 0, 7)); o.v = 6; });
   at(t + 80 + RETURN, () => { if (hand === o && !(press && press.grab)) { sfx.land(); o.v = 5; dishKick = 1; } });
@@ -351,13 +350,14 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
     const t2 = t + 190 + j * 140, k = locked.filter(Boolean).length - done.length + j, own = board.shapes[i];
     at(t2, () => { if (!locked[i]) return; merge[i] = performance.now(); sfx.merge(k); buzz(25); mood('happy'); at(performance.now() + 1100, () => over || mood('calm')); own.forEach(c => { const p = pos(c); burst(p.x, p.y, board.goal[c], 6, P * .4); }); });
   });
+  if (!thawed && done.length) { if (!board.ice.length) thawed = true; else { at(t + 330, () => { thawed = true; shatter(); }); busy = Math.max(busy, t + 340); } }
   if (locked.every(Boolean)) win(t + 610 + (done.length - 1) * 140);
   if (!over && hist.length >= limit) lose(t + 520);
 }
 function unpush(fast) { // exact reverse of the last push
-  const { l, d } = hist.pop(), list = ordered(l, d), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
+  const { l, d, thawed: was0 } = hist.pop(), list = ordered(l, d), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
   hand = cells[list[0]]; for (let i = 0; i < N - 1; i++) cells[list[i]] = cells[list[i + 1]]; cells[list[N - 1]] = o;
-  const was = locked; check(); locked.forEach((k, i) => { if (k !== was[i]) merge[i] = k ? now : 0; });
+  thawed = was0; const was = locked; check(); locked.forEach((k, i) => { if (k !== was[i]) merge[i] = k ? now : 0; });
   const e = mouth(l, -d), m = mouth(l, d);
   o.q = [{ t: now, dur, ...e, ...bow(l, -d, o, e), ease: easeIn }, { t: now + dur, dur: 90, ...pos(list[N - 1]), ease: easeOut }];
   for (let i = 0; i < N - 1; i++) cells[list[i]].q = [{ t: now + dur, dur: 120, ...pos(list[i]), ease: easeOut }];
@@ -375,13 +375,13 @@ function lose(t) {
   over = true; queue = []; hud();
   at(t, () => { // replay the moves and find the last board that could still be finished in time
     const seen = [board.start]; for (const { l, d } of hist) seen.push(Solver.push(seen[seen.length - 1], ordered(l, d)));
-    let i = 0; for (let far = hist.length; far - i > 1;) { const mid = (i + far) >> 1; if (movesFrom(seen[mid], limit - mid) <= limit - mid) i = mid; else far = mid; }
+    let i = 0; for (let far = hist.length; far - i > 1;) { const mid = (i + far) >> 1; if (movesFrom(seen[mid], limit - mid, hist[mid].thawed) <= limit - mid) i = mid; else far = mid; }
     mood('sad'); sfx.lose(); sheet('Hamlen bitti', i ? `${i + 1}. hamleye kadar yetişiyordu, orada kaçtı. O ana dön, 2 hamle de bizden.` : 'İlk hamlede kaçtı. Başa dön, 2 hamle de bizden.', 'O ana dön', () => rewind(i, hist[i]), 'Baştan başla', () => start(lvl)); });
 }
 // how far a board is from finished: exact on small boards, a good short way on full ones
-function movesFrom(s, most) {
-  if (Solver.size(board) > 1e5) return Solver.search(board, s, most).moves;
-  return (board.table = board.table || Solver.table(board)).get(s);
+function movesFrom(s, most, thawed) {
+  if (Solver.size(board) > 1e5) return Solver.search(board, s, most, 140, thawed).moves;
+  return (board.table = board.table || Solver.table(board)).get(s, thawed);
 }
 function rewind(i, bad) {
   $('sheet').classList.remove('up'); limit += 2; let t = performance.now() + 250;
@@ -475,16 +475,32 @@ function drawFlaps(now, dt) {
     g.restore();
   }
 }
-function toothpicks() { // holds one jelly in place until its mould is finished
-  for (const c of board.pins) {
-    if (merge[board.shapes.findIndex(s => s.includes(c))]) continue;
-    const p = pos(c); g.save(); g.translate(p.x, p.y); g.rotate(.5); g.lineCap = 'round';
-    g.strokeStyle = 'rgba(60,20,20,.25)'; g.lineWidth = P * .07; g.beginPath(); g.moveTo(P * .05, P * .02); g.lineTo(P * .05, -P * .5); g.stroke();
-    g.strokeStyle = '#f3cf94'; g.lineWidth = P * .06; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -P * .62); g.stroke();
-    g.fillStyle = '#ffffff'; g.beginPath(); g.moveTo(0, -P * .64); g.lineTo(P * .3, -P * .53); g.lineTo(0, -P * .4); g.closePath(); g.fill();
-    g.fillStyle = '#ee2a5f'; g.beginPath(); g.moveTo(0, -P * .56); g.lineTo(P * .16, -P * .525); g.lineTo(0, -P * .48); g.closePath(); g.fill();
+// ice: a jelly frozen in its place. Nothing through it moves until the first mould is finished, then it shatters.
+function iceBlocks(now) {
+  if (thawed) return;
+  for (const c of board.ice) {
+    const p = pos(c), e = P * .47, u = (now - chill) / 1000, sh = u < .4 && !CALM ? Math.sin(u * 60) * (1 - u / .4) * P * .04 : 0, r = P * .2;
+    const block = () => { g.beginPath(); g.roundRect(-e, -e, 2 * e, 2 * e, r); };
+    g.save(); g.translate(p.x + sh, p.y);
+    g.save(); g.shadowColor = 'rgba(20,90,150,.5)'; g.shadowBlur = P * .1 * dpr; g.shadowOffsetY = P * .05 * dpr; g.lineWidth = P * .05; g.strokeStyle = '#8fd0f5'; block(); g.stroke(); g.restore();
+    let f = g.createRadialGradient(0, P * .04, P * .16, 0, 0, P * .64); f.addColorStop(0, 'rgba(190,232,255,.16)'); f.addColorStop(.55, 'rgba(160,216,250,.5)'); f.addColorStop(1, 'rgba(120,192,244,.95)'); // clear in the middle, thick at the edges
+    g.fillStyle = f; block(); g.fill(); g.save(); block(); g.clip();
+    g.fillStyle = 'rgba(255,255,255,.34)'; for (const [x, w] of [[-.3, .17], [.02, .07]]) { g.beginPath(); g.moveTo((x + .42) * P, -e); g.lineTo((x + .42 + w) * P, -e); g.lineTo((x - .42 + w) * P, e); g.lineTo((x - .42) * P, e); g.fill(); }
+    g.lineWidth = P * .09; g.strokeStyle = 'rgba(255,255,255,.55)'; block(); g.stroke(); g.restore();
+    // snow lies on top and hangs over the edge
+    g.fillStyle = 'rgba(40,120,170,.28)'; for (const dy of [.035, 0]) {
+      g.beginPath(); g.moveTo(-e * 1.06, -e * .62 + dy * P); g.bezierCurveTo(-e * 1.12, -e * 1.3 + dy * P, -e * .5, -e * 1.22 + dy * P, 0, -e * 1.2 + dy * P); g.bezierCurveTo(e * .6, -e * 1.24 + dy * P, e * 1.12, -e * 1.25 + dy * P, e * 1.06, -e * .5 + dy * P);
+      g.bezierCurveTo(e * 1.02, -e * .32 + dy * P, e * .8, -e * .34 + dy * P, e * .74, -e * .56 + dy * P); g.bezierCurveTo(e * .66, -e * .78 + dy * P, e * .4, -e * .76 + dy * P, e * .32, -e * .6 + dy * P); g.bezierCurveTo(e * .24, -e * .42 + dy * P, e * .02, -e * .46 + dy * P, -e * .06, -e * .66 + dy * P);
+      g.bezierCurveTo(-e * .16, -e * .82 + dy * P, -e * .42, -e * .8 + dy * P, -e * .5, -e * .56 + dy * P); g.bezierCurveTo(-e * .58, -e * .28 + dy * P, -e * .98, -e * .3 + dy * P, -e * 1.06, -e * .62 + dy * P); g.fill(); g.fillStyle = '#ffffff';
+    }
     g.restore();
   }
+}
+const coldAt = (x, y, far) => board.lines.some((L, l) => frozen(l) && [1, -1].some(d => { const a = arrow(l, d); return (!L.end || L.end === d) && Math.hypot(a.x - x, a.y - y) < far; }));
+function shiver() { chill = performance.now(); tone(1500, 1250, .06, .22, 'triangle'); tone(1900, 1500, .05, .16, 'triangle', .05); buzz(12); }
+function shatter() {
+  tone(2400, 900, .12, .3, 'triangle'); tone(3200, 1500, .1, .22, 'triangle', .05); tone(1800, 500, .2, .2, 'triangle', .09); stick(2, .08); buzz([12, 30, 20]);
+  for (const c of board.ice) { const p = pos(c); cells[c].v = 8; if (!CALM) for (let i = 0; i < 16; i++) { const a = Math.random() * 6.3, s = 120 + Math.random() * 320; bits.push({ x: p.x + (Math.random() - .5) * P * .7, y: p.y + (Math.random() - .5) * P * .7, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 180, r: P * (.05 + Math.random() * .08), k: -1, life: 1, a }); } }
 }
 
 // ---------- drawing ----------
@@ -516,12 +532,12 @@ const peek = i => press && press.grab && press.l >= 0 && board.lines[press.l].sh
 function arrows(now) {
   board.lines.forEach((L, l) => {
     for (const d of [1, -1]) {
-      if (!open(l, d)) continue;
+      const cold = frozen(l) && (!L.end || L.end === d); if (!open(l, d) && !cold) continue;
       const carry = press && press.grab, on = press && press.l === l && press.d === d, bad = warn && warn.l === l && warn.d === d, guide = lvl === 0 && !hist.length && l === 0 && d === 1, lit = on || bad || guide || sel === l || now < nudge;
       const a = arrow(l, d), push = (on ? 4 : carry && !CALM ? Math.sin(now / 150) * 2 : 0) + (guide && !CALM ? Math.sin(now / 170) * 4 : 0), z = P * .085, r = P * (guide || on ? .25 : carry ? .235 : .21);
       g.save(); g.translate(a.x + L.dx * d * push, a.y + L.dy * d * push);
-      g.fillStyle = lit ? '#ffd23e' : carry ? '#0f8f88' : '#9fd3c8'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
-      g.lineWidth = P * .065; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = lit ? '#4a2b00' : carry ? '#fff' : '#0a6d69'; g.beginPath();
+      g.fillStyle = cold ? '#e3f5fd' : lit ? '#ffd23e' : carry ? '#0f8f88' : '#9fd3c8'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+      g.lineWidth = P * .065; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = cold ? '#a9d6ee' : lit ? '#4a2b00' : carry ? '#fff' : '#0a6d69'; g.beginPath();
       if (bad) { g.moveTo(-z, -z); g.lineTo(z, z); g.moveTo(z, -z); g.lineTo(-z, z); }
       else { g.rotate(Math.atan2(L.dy * d, L.dx * d)); g.moveTo(-z * .5, -z); g.lineTo(z * .6, 0); g.lineTo(-z * .5, z); }
       g.stroke(); g.restore();
@@ -553,6 +569,7 @@ function aim() { // nearest entry to the point between the finger and the jelly,
   // a flap nearer than any entry turns the jelly away
   const closed = f.moved && flaps.find(q => { const a = arrow(q.l, q.d), r = Math.hypot(a.x - x, a.y - y); return r < Math.min(near, P * .75); });
   if (closed) best = null; if (closed && closed !== f.closed) flapShut(closed); f.closed = closed;
+  const cold = f.moved && !best && coldAt(x, y, P * .75); if (cold && !f.cold) shiver(); f.cold = cold;
   const [l, d] = best || [-1, 0]; if (l === f.l && d === f.d) return;
   f.l = l; f.d = d; if (l >= 0) { sfx.touch(); buzz(5); for (const i of board.lines[l].shapes) if (locked[i]) { stick(2); board.shapes[i].forEach(c => cells[c].v += 4); } }
 }
@@ -593,10 +610,10 @@ function frame(now) {
     }
     g.restore();
   });
-  drawFlaps(now, dt); toothpicks(); g.restore(); step(hand, now, dt); if (press && press.grab) { carry(dt); hand.vx = press.vx; hand.vy = press.vy; } else if (lvl === 0 && !hist.length && !over && !hand.q.length) ghost(now); flying.forEach(p => draw(p));
+  drawFlaps(now, dt); iceBlocks(now); g.restore(); step(hand, now, dt); if (press && press.grab) { carry(dt); hand.vx = press.vx; hand.vy = press.vy; } else if (lvl === 0 && !hist.length && !over && !hand.q.length) ghost(now); flying.forEach(p => draw(p));
   if (hand.big) { const idle = CALM || hand.q.length ? 0 : Math.sin(now / 520) * .012; hand.sq += idle * .12; draw(hand, 0, press && !press.grab ? -7 : 0); }
   bits = bits.filter(b => (b.life -= dt * 1.5) > 0);
-  for (const b of bits) { b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.min(1, b.life * 2); g.fillStyle = COLOURS[b.k][1]; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b.x - b.r * .3, b.y - b.r * .35, b.r * .28, 0, 7); g.fill(); }
+  for (const b of bits) { b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.min(1, b.life * 2); g.fillStyle = b.k < 0 ? '#d5f1ff' : COLOURS[b.k][1]; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b.x - b.r * .3, b.y - b.r * .35, b.r * .28, 0, 7); g.fill(); }
   g.globalAlpha = 1; requestAnimationFrame(frame);
 }
 
@@ -618,6 +635,7 @@ cv.addEventListener('pointerdown', e => {
     press = { grab: true, l: -1, d: 0, x: e.clientX, y: e.clientY, fx: e.clientX, fy: e.clientY, id: e.pointerId, touch: e.pointerType !== 'mouse', moved: false };
     sel = -1; sfx.touch(); hand.v = 4; try { cv.setPointerCapture(e.pointerId); } catch {} return;
   }
+  if (coldAt(e.clientX, e.clientY, P * .4)) { shiver(); return; }
   const flap = flaps.find(q => { const a = arrow(q.l, q.d); return Math.hypot(a.x - e.clientX, a.y - e.clientY) < P * .4; }); if (flap) { flapShut(flap); return; }
   const h = hit(e.clientX, e.clientY); if (!h) return; sel = -1;
   press = { ...h, x: e.clientX, y: e.clientY, id: e.pointerId }; sfx.touch(); try { cv.setPointerCapture(e.pointerId); } catch {}
@@ -652,6 +670,6 @@ addEventListener('resize', layout);
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 $('snd').setAttribute('aria-pressed', !muted); start(clamp(+saved.last || 0, 0, LEVELS.length - 1)); requestAnimationFrame(frame);
-window.game = { movesFrom, open, guest, jelly, get state() { return { lvl, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
+window.game = { movesFrom, open, guest, jelly, get state() { return { lvl, thawed, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
 }
 </script></body></html>
