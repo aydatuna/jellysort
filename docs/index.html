@@ -93,18 +93,19 @@ button:focus-visible{outline:3px solid #ffd23e;outline-offset:2px}
 // An order is drawn as a map: one letter per cell, the letter says which fruit that cell wants (s strawberry, l lemon, b blueberry, p pear, g grapes),
 // '.' is empty, '/' starts the next row, '|' starts the next row after a gap. Touching cells with the same letter are one mould.
 // `jelly` has the same shape and says what lies there at the start; a capital letter is frozen: no line through it moves until any mould has been finished once.
+// `sugar` also has the same shape: an x marks a jelly covered in powdered sugar, whose fruit stays hidden until it is moved. It changes nothing for the solver.
 // Every run of two or more touching cells in a row or column is a line: r0, r1.. and c0, c1.. (a second run in the same row is r0b, then r0c).
 // `lines` changes them: '-c1' takes one away, 'r0>' can only be pushed forwards, 'r0<' only backwards.
 const Solver = (() => {
   const FRUIT = 'slbpg';
   function read(L) {
-    const blocks = L.map.split('|').map(b => b.split('/')), fill = L.jelly.split('|').map(b => b.split('/')), note = {};
+    const blocks = L.map.split('|').map(b => b.split('/')), fill = L.jelly.split('|').map(b => b.split('/')), coat = (L.sugar || '').split('|').map(b => b.split('/')), note = {};
     for (const w of (L.lines || '').split(' ').filter(Boolean)) w[0] === '-' ? note[w.slice(1)] = 0 : note[w.slice(0, -1)] = w.slice(-1) === '>' ? 1 : -1;
-    const b = { at: [], goal: [], start: [], ice: [], lines: [], shapes: [] }, wide = Math.max(...blocks.flat().map(r => r.length)), marks = [];
+    const b = { at: [], goal: [], start: [], ice: [], sugar: [], lines: [], shapes: [] }, wide = Math.max(...blocks.flat().map(r => r.length)), marks = [];
     let row = 0, low = 0;
     blocks.forEach((rows, k) => {
       const id = {}, first = b.at.length, own = [];
-      rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '.') return; const n = b.at.length, j = fill[k][y][x]; id[[x, y]] = n; b.at.push([x, y]); b.goal.push(FRUIT.indexOf(c)); b.start.push(FRUIT.indexOf(j.toLowerCase())); if (j !== j.toLowerCase()) b.ice.push(n); }));
+      rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '.') return; const n = b.at.length, j = fill[k][y][x]; id[[x, y]] = n; b.at.push([x, y]); b.goal.push(FRUIT.indexOf(c)); b.start.push(FRUIT.indexOf(j.toLowerCase())); if (j !== j.toLowerCase()) b.ice.push(n); if (((coat[k] || [])[y] || '')[x] === 'x') b.sugar.push(n); }));
       const W = Math.max(...rows.map(r => r.length)), H = rows.length;
       const runs = (name, list, dx, dy) => { let cur = [], nth = 0; for (const p of [...list, null]) { const c = p && id[p]; if (c !== undefined && p) { cur.push(c); continue; }
         if (cur.length > 1) { const full = name + ['', 'b', 'c', 'd'][nth++], end = note[full]; if (end !== 0) own.push({ name: full, full: cur, end: end || 0, dx, dy }); } cur = []; } };
@@ -279,6 +280,12 @@ function stick(n, when = 0) {
   src.connect(f); f.connect(a); a.connect(out); src.start(t); src.stop(t + len + .02);
   tone(165, 88, len, .4, 'sine', when); tone(430, 760, .035, .1, 'sine', when + len * .8);
 }
+function puff() { // a soft breath of flour
+  if (!ac || muted) return; if (!hiss) { stick(1); return; }
+  const t = ac.currentTime, src = ac.createBufferSource(), f = ac.createBiquadFilter(), a = ac.createGain(); src.buffer = hiss; f.type = 'lowpass'; f.frequency.setValueAtTime(5200, t); f.frequency.exponentialRampToValueAtTime(700, t + .22);
+  a.gain.setValueAtTime(.0001, t); a.gain.exponentialRampToValueAtTime(.5, t + .02); a.gain.exponentialRampToValueAtTime(.0001, t + .26); src.connect(f); f.connect(a); a.connect(out); src.start(t); src.stop(t + .28);
+  tone(980, 1470, .12, .1, 'triangle', .05);
+}
 const SCALE = [392, 440, 523.25, 587.33, 659.25, 783.99, 880, 1046.5];
 const sfx = {
   touch: () => tone(210, 250, .05, .12),
@@ -414,7 +421,7 @@ function stamp(k, w, x, y, sx = 1, sy = 1, rot = 0) {
 }
 
 // ---------- pieces ----------
-const make = k => ({ k, x: 0, y: 0, q: [], sq: 0, v: 0, vx: 0, vy: 0, big: 1, z: 1, fit: 0 });
+const make = k => ({ k, x: 0, y: 0, q: [], sq: 0, v: 0, vx: 0, vy: 0, big: 1, z: 1, fit: 0, sugar: false, coat: 0 });
 const at = (t, fn) => events.push({ t, fn, run });
 function step(p, now, dt) {
   const ox = p.x, oy = p.y;
@@ -431,6 +438,7 @@ function step(p, now, dt) {
   for (let i = 0; i < 2; i++) { const h = dt / 2; p.v += (-620 * p.sq - 17 * p.v) * h; p.sq += p.v * h; } // jelly wobble
   p.sq = clamp(p.sq, -.4, .4);
   p.z += ((p === hand && !(p.q.length && p.q[0].cx === undefined) ? (press && press.grab ? 1.06 : clamp(70 / S, 1, 1.5)) : 1) - p.z) * Math.min(1, dt * 14);
+  if (!p.sugar && p.coat > 0 && now >= p.dust) p.coat = Math.max(0, p.coat - dt * 5);
   p.fit += ((p === hand || p.home ? 1 : 0) - p.fit) * Math.min(1, dt * 13);
   p.vx = (p.x - ox) / dt; p.vy = (p.y - oy) / dt;
 }
@@ -439,7 +447,8 @@ function draw(p, dx = 0, dy = 0) {
   const full = p.big * p.z * (.84 + .16 * p.fit), sx = (1 + p.sq) * full, sy = (1 - p.sq) * full; // a jelly that isn't home sits smaller, so the mould's own colour shows around it
  
   g.save(); g.translate(p.x + dx, p.y + dy); g.rotate(a); g.scale(1 + st, 1 - st * .8); g.rotate(-a); g.translate(-p.x, -p.y);
-  stamp(p.k, S, p.x, p.y, sx, sy); g.restore();
+  if (p.coat < 1) stamp(p.k, S, p.x, p.y, sx, sy);
+  if (p.coat > 0) { const s = sugared(p.grain); g.globalAlpha = p.coat; g.translate(p.x, p.y); g.scale(sx * 1.04, sy * 1.04); g.drawImage(s.o, -s.w / 2, -s.h / 2, s.w, s.h); g.globalAlpha = 1; } g.restore();
 }
 
 // ---------- rules ----------
@@ -448,6 +457,7 @@ function start(n) {
   lvl = n; run++; events = []; queue = []; bits = []; press = null; sel = -1; over = false; warn = null; busy = 0; mood('calm');
   const L = LEVELS[n]; board = build(L);
   cells = board.start.slice(0, -1).map(make); hand = make(board.start[board.start.length - 1]);
+  board.sugar.forEach((c, i) => Object.assign(cells[c], { sugar: true, coat: 1, grain: i % 3 }));
   hist = []; limit = L.moves || Infinity; undos = 3; locked = board.shapes.map(() => false); merge = board.shapes.map(() => 0); thawed = false; chill = 0;
   board.lines.forEach(l => { l.x = l.v = 0; });
   flaps = board.lines.flatMap((L, l) => L.end ? [{ l, d: -L.end, a: 0, v: 0, shake: 0 }] : []);
@@ -456,7 +466,7 @@ function start(n) {
   const now = performance.now();
   flaps.forEach((f, i) => at(now + 800 + i * 90, () => { f.wide = performance.now() + 120; })); // swing out once so the direction is seen before the first move
   slide = { from: H, to: 0, t: now }; guest.hop = guest.hv = 0;
-  cells.forEach((p, c) => { p.big = 0; at(now + (CALM ? 0 : 520 + board.at[c][1] * 45), () => { p.big = 1; p.v = 8; p.home = p.k === board.goal[c]; }); }); // the empty moulds show their fruit first, then the jellies drop in
+  cells.forEach((p, c) => { p.big = 0; at(now + (CALM ? 0 : 520 + board.at[c][1] * 45), () => { p.big = 1; p.v = 8; p.home = !p.sugar && p.k === board.goal[c]; }); }); // the empty moulds show their fruit first, then the jellies drop in
   busy = now + (CALM ? 0 : 560 + board.h * 45);
   hand.y = H + 80; hand.q = [{ t: now + 330, dur: 380, x: handX, y: handY, ease: back }];
 }
@@ -473,7 +483,7 @@ function hud() {
   const ten = lvl - lvl % 10; $('pips').innerHTML = LEVELS.slice(ten, ten + 10).map((_, i) => `<i class="${ten + i === lvl ? 'on' : won.has(ten + i) ? 'won' : ''}"></i>`).join('') + (streak > 1 ? `<b aria-label="İlk denemede bitirme serin ${streak}">${HAT}${streak}</b>` : '');
 }
 const home = c => cells[c].k === board.goal[c], settled = () => cells.filter((_, c) => home(c)).length;
-function check() { cells.forEach((p, c) => { p.home = home(c); }); locked = board.shapes.map(m => m.every(home)); hand.home = false; }
+function check() { cells.forEach((p, c) => { p.home = home(c) && !p.sugar; }); locked = board.shapes.map(m => m.every(home)); hand.home = false; }
 // swing a piece between the dish and an entry, bowing out to the side when the entry is on top
 function bow(l, d, from, to) { const L = board.lines[l], m = mouth(l, d), top = L.dy && d === 1, side = m.x <= W / 2 + 1 ? -1 : 1;
   return { cx: clamp(m.x + (L.dy ? side * P * (top ? 1.9 : .5) : 0), P * .4, W - P * .4), cy: (from.y + to.y) / 2 }; }
@@ -484,6 +494,7 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   const now = performance.now();
   if (now < busy) { if (queue.length < 2) queue.push([l, d, dropped]); return; }
   const list = ordered(l, d), h = hand, N = list.length, o = cells[list[N - 1]], before = settled(), was = locked, lead = dropped ? 45 : PRESENT;
+  list.forEach((c, i) => unveil(cells[c], now + lead + 30 + i * 16)); // moving shakes the sugar off
   for (let i = N - 1; i > 0; i--) cells[list[i]] = cells[list[i - 1]];
   cells[list[0]] = h; hand = o;
   hist.push({ l, d, thawed }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
@@ -501,6 +512,7 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   at(t, () => flapOut(l, -d)); at(t + 20, () => { sfx.pop(clamp(n, 0, 7)); o.v = 6; });
   at(t + 80 + RETURN, () => { if (hand === o && !(press && press.grab)) { sfx.land(); o.v = 5; dishKick = 1; } });
   if (fresh > 0 && !done.length) at(now + lead + 125, () => { stick(Math.min(3, fresh)); buzz(6); list.forEach(c => { if (home(c)) cells[c].v += 4 * wob; }); });
+  done.forEach(i => board.shapes[i].forEach(c => unveil(cells[c], t + 60)));
   done.forEach((i, j) => { // finished mould: pieces melt into one
     const t2 = t + 190 + j * 140, k = locked.filter(Boolean).length - done.length + j, own = board.shapes[i];
     at(t2, () => { if (!locked[i]) return; merge[i] = performance.now(); sfx.merge(k); buzz(25); mood('happy'); at(performance.now() + 1100, () => over || mood('calm')); own.forEach(c => { const p = pos(c); burst(p.x, p.y, board.goal[c], 6, P * .4); }); });
@@ -586,7 +598,7 @@ function drawCard(now) {
     if (card.chef && i === box.length >> 1) { const v = CALM ? 1 : clamp((t - .75) / .3, 0, 1); c.save(); c.globalAlpha = clamp(v * 3, 0, 1); c.translate(0, -b.h * k + 7 - (1 - v * v) * 60); hat(c, 46); c.restore(); c.globalAlpha = 1; }
     c.scale(k, k); c.translate(-b.x0 - b.w / 2, -b.y0 - b.h);
     if (whole) { const s = melted(i, board.goal[m[0]]); c.drawImage(s.o, s.x - s.w / 2, s.y - s.h / 2, s.w, s.h); }
-    else { well(c, m); for (const n of m) if (home(n)) { const s = jelly(cells[n].k, S), p = pos(n); c.drawImage(s.o, p.x - s.w / 2, p.y - s.h / 2, s.w, s.h); } }
+    else { well(c, m); for (const n of m) if (home(n) && !cells[n].sugar) { const s = jelly(cells[n].k, S), p = pos(n); c.drawImage(s.o, p.x - s.w / 2, p.y - s.h / 2, s.w, s.h); } }
     c.restore(); x += b.w * k + gap;
   });
 }
@@ -691,6 +703,29 @@ function iceBlocks(now) {
     }
     g.restore();
   }
+}
+// powdered sugar: hides the fruit until the jelly is moved for the first time. Seen once, it stays seen, also after an undo.
+function sugared(kind) {
+  const id = 'sugar' + kind; if (sprites.has(id)) return sprites.get(id);
+  const h = S, m = h * .4, o = document.createElement('canvas'), c = o.getContext('2d'); o.width = o.height = (h + 2 * m) * dpr; c.scale(dpr, dpr); c.translate(m + h / 2, m + h / 2);
+  let seed = 7 + kind * 31; const R = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  // an uneven, floury edge instead of the smooth jelly one
+  const rim = Array.from({ length: 44 }, () => 1 + (R() - .5) * .03), body = grow => { c.beginPath(); rim.forEach((q, i) => { const a = i / 44 * 2 * Math.PI, x = Math.cos(a), y = Math.sin(a), k = h * .515 * grow * q / Math.pow(Math.abs(x) ** 3.6 + Math.abs(y) ** 3.6, 1 / 3.6); i ? c.lineTo(x * k, y * k) : c.moveTo(x * k, y * k); }); c.closePath(); };
+  c.fillStyle = 'rgba(255,255,255,.75)'; for (let i = 0; i < 26; i++) { const a = R() * 6.3, d = h * (.5 + R() * .1); c.beginPath(); c.arc(Math.cos(a) * d * 1.06, Math.sin(a) * d * .9 + h * .06, h * (.008 + R() * .018), 0, 7); c.fill(); } // spilled around it
+  c.save(); c.shadowColor = 'rgba(120,80,60,.45)'; c.shadowBlur = h * .14 * dpr; c.shadowOffsetY = h * .08 * dpr; c.fillStyle = '#e8d5c8'; body(1); c.fill(); c.restore();
+  let f = c.createLinearGradient(0, -h / 2, 0, h / 2); f.addColorStop(0, '#ffffff'); f.addColorStop(.5, '#fff6ef'); f.addColorStop(1, '#f0d6c6'); c.fillStyle = f; body(.985); c.fill();
+  c.save(); body(.985); c.clip();
+  for (let i = 0; i < 9; i++) { const x = (R() - .5) * h * .8, y = (R() - .5) * h * .8, r = h * (.1 + R() * .12); f = c.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, i % 2 ? 'rgba(255,255,255,.95)' : 'rgba(240,214,198,.45)'); f.addColorStop(1, i % 2 ? 'rgba(255,255,255,0)' : 'rgba(222,196,184,0)'); c.fillStyle = f; c.fillRect(-h, -h, 2 * h, 2 * h); } // soft heaps
+  for (let i = 0; i < 90; i++) { c.fillStyle = R() < .45 ? 'rgba(214,182,166,.45)' : '#ffffff'; c.beginPath(); c.arc((R() - .5) * h, (R() - .5) * h, h * (.006 + R() * .012), 0, 7); c.fill(); } // grains
+  c.restore();
+  const spr = { o, w: h + 2 * m, h: h + 2 * m }; sprites.set(id, spr); return spr;
+}
+function unveil(p, t) {
+  if (!p.sugar) return; p.sugar = false; p.dust = t;
+  at(t, () => {
+    puff(); p.v += 5; if (CALM) return;
+    for (let i = 0; i < 22; i++) { const a = Math.random() * 6.3, s = 30 + Math.random() * 150; bits.push({ x: p.x + Math.cos(a) * S * .35, y: p.y + Math.sin(a) * S * .35, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, r: P * (.03 + Math.random() * .13), k: -2, life: .7 + Math.random() * .5 }); }
+  });
 }
 const coldAt = (x, y, far) => board.lines.some((L, l) => frozen(l) && [1, -1].some(d => { const a = arrow(l, d); return (!L.end || L.end === d) && Math.hypot(a.x - x, a.y - y) < far; }));
 function shiver() { chill = performance.now(); tone(1500, 1250, .06, .22, 'triangle'); tone(1900, 1500, .05, .16, 'triangle', .05); buzz(12); }
@@ -810,7 +845,9 @@ function frame(now) {
   drawFlaps(now, dt); iceBlocks(now); g.restore(); step(hand, now, dt); if (press && press.grab) { carry(dt); hand.vx = press.vx; hand.vy = press.vy; } else if (lvl === 0 && !hist.length && !over && !hand.q.length) ghost(now); flying.forEach(p => draw(p));
   if (hand.big) { const idle = CALM || hand.q.length ? 0 : Math.sin(now / 520) * .012; hand.sq += idle * .12; draw(hand, 0, press && !press.grab ? -7 : 0); }
   bits = bits.filter(b => (b.life -= dt * 1.5) > 0);
-  for (const b of bits) { b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.min(1, b.life * 2); g.fillStyle = b.k < 0 ? '#d5f1ff' : COLOURS[b.k][1]; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b.x - b.r * .3, b.y - b.r * .35, b.r * .28, 0, 7); g.fill(); }
+  for (const b of bits) {
+    if (b.k === -2) { b.vx *= 1 - 3 * dt; b.vy += (40 - b.vy * 3) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += P * .1 * dt; g.globalAlpha = Math.min(.8, b.life); g.fillStyle = '#fffaf6'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); continue; } // sugar hangs in the air
+    b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.min(1, b.life * 2); g.fillStyle = b.k < 0 ? '#d5f1ff' : COLOURS[b.k][1]; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b.x - b.r * .3, b.y - b.r * .35, b.r * .28, 0, 7); g.fill(); }
   g.globalAlpha = 1; if ($('sheet').classList.contains('up')) drawCard(now);
   requestAnimationFrame(frame);
 }

@@ -2,18 +2,19 @@
 // An order is drawn as a map: one letter per cell, the letter says which fruit that cell wants (s strawberry, l lemon, b blueberry, p pear, g grapes),
 // '.' is empty, '/' starts the next row, '|' starts the next row after a gap. Touching cells with the same letter are one mould.
 // `jelly` has the same shape and says what lies there at the start; a capital letter is frozen: no line through it moves until any mould has been finished once.
+// `sugar` also has the same shape: an x marks a jelly covered in powdered sugar, whose fruit stays hidden until it is moved. It changes nothing for the solver.
 // Every run of two or more touching cells in a row or column is a line: r0, r1.. and c0, c1.. (a second run in the same row is r0b, then r0c).
 // `lines` changes them: '-c1' takes one away, 'r0>' can only be pushed forwards, 'r0<' only backwards.
 const Solver = (() => {
   const FRUIT = 'slbpg';
   function read(L) {
-    const blocks = L.map.split('|').map(b => b.split('/')), fill = L.jelly.split('|').map(b => b.split('/')), note = {};
+    const blocks = L.map.split('|').map(b => b.split('/')), fill = L.jelly.split('|').map(b => b.split('/')), coat = (L.sugar || '').split('|').map(b => b.split('/')), note = {};
     for (const w of (L.lines || '').split(' ').filter(Boolean)) w[0] === '-' ? note[w.slice(1)] = 0 : note[w.slice(0, -1)] = w.slice(-1) === '>' ? 1 : -1;
-    const b = { at: [], goal: [], start: [], ice: [], lines: [], shapes: [] }, wide = Math.max(...blocks.flat().map(r => r.length)), marks = [];
+    const b = { at: [], goal: [], start: [], ice: [], sugar: [], lines: [], shapes: [] }, wide = Math.max(...blocks.flat().map(r => r.length)), marks = [];
     let row = 0, low = 0;
     blocks.forEach((rows, k) => {
       const id = {}, first = b.at.length, own = [];
-      rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '.') return; const n = b.at.length, j = fill[k][y][x]; id[[x, y]] = n; b.at.push([x, y]); b.goal.push(FRUIT.indexOf(c)); b.start.push(FRUIT.indexOf(j.toLowerCase())); if (j !== j.toLowerCase()) b.ice.push(n); }));
+      rows.forEach((r, y) => [...r].forEach((c, x) => { if (c === '.') return; const n = b.at.length, j = fill[k][y][x]; id[[x, y]] = n; b.at.push([x, y]); b.goal.push(FRUIT.indexOf(c)); b.start.push(FRUIT.indexOf(j.toLowerCase())); if (j !== j.toLowerCase()) b.ice.push(n); if (((coat[k] || [])[y] || '')[x] === 'x') b.sugar.push(n); }));
       const W = Math.max(...rows.map(r => r.length)), H = rows.length;
       const runs = (name, list, dx, dy) => { let cur = [], nth = 0; for (const p of [...list, null]) { const c = p && id[p]; if (c !== undefined && p) { cur.push(c); continue; }
         if (cur.length > 1) { const full = name + ['', 'b', 'c', 'd'][nth++], end = note[full]; if (end !== 0) own.push({ name: full, full: cur, end: end || 0, dx, dy }); } cur = []; } };
