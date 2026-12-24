@@ -1,7 +1,7 @@
 // The 50 orders, ten per customer. How to read the maps is explained at the top of solver.js.
 // best: fewest moves known. moves: best plus room to think and to put a mistake right (none = no limit).
 // Pace: 1-5 calm, 6 a full tray, 7 moulds that touch and share their rows, 11 flaps, 16 a fruit that fits nowhere and stays in the hand,
-// 21 ice (a frozen jelly that lets go when the first mould is finished); look-ahead peaks at 20, 30, 40 and 50, and a lighter order after every hard one.
+// 21 ice (a frozen jelly that lets go when the first mould is finished); 31 powdered sugar (the fruit shows once the jelly moves); look-ahead peaks at 20, 30, 40 and 50, and a lighter order after every hard one.
 const LEVELS = [
   // ---- customer 1
   { map: 'sss', jelly: 'ssl', hand: 's', best: 1, tag: 'Kolay', tip: 'Bir jöle lütfen! Elindekini oka sürükle.' },
@@ -37,16 +37,16 @@ const LEVELS = [
   { map: 'ssp/spp/bbb|lll|ggg', jelly: 'pgs/pbs/glg|pbs|lbl', hand: 's', best: 12, moves: 17, tag: 'Orta' },
   { map: 'ssss/sllb/sllb/bbbb', jelly: 'bbss/bsbs/lsbl/sllb', hand: 's', lines: '-r1', best: 7, moves: 14, tag: 'Zor' },
   // ---- customer 4
-  { map: '.l./llg/lgg/.g.', jelly: '.l./ggg/lll/.g.', hand: 'l', lines: '-r1 r2< c0>', best: 6, moves: 11, tag: 'Kolay' },
-  { map: 'ssgg/ssgg|llll|pppp', jelly: 'glsp/lgps|ggpp|llss', hand: 'p', lines: '-c0 -c3 r2>', best: 14, moves: 21, tag: 'Zor' },
+  { map: '.l./llg/lgg/.g.', jelly: '.l./ggg/lll/.g.', sugar: '.-./-x-/---/.-.', hand: 'l', lines: '-r1 r2< c0>', best: 6, moves: 13, tag: 'Kolay', tip: 'Pudra şekerinin altında ne var? İt de görelim!' },
+  { map: 'ssgg/ssgg|llll|pppp', jelly: 'glsp/lgps|ggpp|llss', sugar: '----/----|-xx-|----', hand: 'p', lines: '-c0 -c3 r2>', best: 14, moves: 23, tag: 'Orta' },
   { map: 'ppb/pbb/ggg', jelly: 'ggg/Bpb/pbp', hand: 'b', lines: 'c1>', best: 7, moves: 12, tag: 'Zor' },
-  { map: 'pp.ss/ppgss/..g..', jelly: 'ps.gp/sspgg/..p..', hand: 's', lines: 'r1< c0< c2< c3> c4> -r0 -r0b', best: 7, moves: 12, tag: 'Orta' },
-  { map: 'llb/lbb|sss|ppp/ggg', jelly: 'sps/bgg|lbl|ggb/psp', hand: 'l', lines: "-r1 c0> c1> c2> c0''> c1''> c2''>", best: 14, moves: 21, tag: 'Zor' },
-  { map: 'sss/s.s/lll/l.l', jelly: 'lll/l.l/sbs/s.s', hand: 's', lines: 'r2> c0< c2<', best: 8, moves: 13, tag: 'Orta' },
+  { map: 'pp.ss/ppgss/..g..', jelly: 'ps.gp/sspgg/..p..', sugar: '-x.x-/-----/..-..', hand: 's', lines: 'r1< c0< c2< c3> c4> -r0 -r0b', best: 7, moves: 13, tag: 'Kolay' },
+  { map: 'llb/lbb|sss|ppp/ggg', jelly: 'sps/bgg|lbl|ggb/psp', sugar: '---/---|xxx|---/---', hand: 'l', lines: "-r1 c0> c1> c2> c0''> c1''> c2''>", best: 14, moves: 23, tag: 'Zor' },
+  { map: 'sss/s.s/lll/l.l', jelly: 'lll/l.l/sbs/s.s', sugar: '-x-/-.-/-x-/-.-', hand: 's', lines: 'r2> c0< c2<', best: 8, moves: 15, tag: 'Orta' },
   { map: 'ssb/lsb/lbb', jelly: 'blS/sbs/bls', hand: 'b', lines: 'r0< -r1 c2>', best: 7, moves: 12, tag: 'Zor' },
-  { map: 'gss/ggs/bbb|pppp|llll', jelly: 'ppp/sbl/glg|slsl|pbbp', hand: 'g', lines: 'r1> r2>', best: 15, moves: 22, tag: 'Zor' },
-  { map: 'ppp/lpl/lpl/lll', jelly: 'lll/plp/lll/ppp', hand: 'p', lines: 'c0> -c1 c2<', best: 6, moves: 11, tag: 'Kolay' },
-  { map: 'sssl/b.sl/b.ll/bbbl', jelly: 'llps/s.bb/s.bb/llls', hand: 'b', lines: 'c0<', best: 10, moves: 17, tag: 'Çok zor' },
+  { map: 'gss/ggs/bbb|pppp|llll', jelly: 'ppp/sbl/glg|slsl|pbbp', sugar: 'x-x/---/---|x--x|----', hand: 'g', lines: 'r1> r2>', best: 15, moves: 24, tag: 'Orta' },
+  { map: 'ppp/lpl/lpl/lll', jelly: 'lll/plp/lll/ppp', sugar: 'x-x/---/---/x-x', hand: 'p', lines: 'c0> -c1 c2<', best: 6, moves: 13, tag: 'Orta' },
+  { map: 'sssl/b.sl/b.ll/bbbl', jelly: 'bbbs/l.ls/s.bp/lllb', sugar: 'x---/x.--/x.--/x---', hand: 's', lines: 'r1> r2>', best: 9, moves: 18, tag: 'Zor' },
   // ---- customer 5
   { map: 'ss.ll/ssbll', jelly: 'bs.sB/lslsl', hand: 'l', lines: '-r0b -c0', best: 7, moves: 12, tag: 'Orta' },
   { map: 'pgg/ppg/lll|sss|bbb', jelly: 'bpb/gls/sbg|lpl|spg', hand: 'p', lines: 'r1< r3< r4>', best: 13, moves: 20, tag: 'Zor' },
