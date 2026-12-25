@@ -34,7 +34,7 @@ h1{margin:0;font-size:26px;font-weight:800;line-height:1.1}
 #tip::before{content:"";position:absolute;left:-7px;bottom:13px;border:8px solid transparent;border-right-color:#f0fffb;border-left:0}
 #tip.off{opacity:0;transform:scale(.6)}
 .tools{position:absolute;left:18px;right:18px;bottom:calc(env(safe-area-inset-bottom) + 34px);display:flex;justify-content:space-between;align-items:flex-end}
-.tools>div{display:grid;gap:6px}#spoon{background:#ffd23e;color:#4a2b00;height:52px}#spoon.on{background:#fff}#spoon.low{animation:call 1s infinite ease-in-out}@keyframes call{50%{transform:scale(1.09)}}
+.tools>div{display:grid;gap:6px}#spoon{position:relative;background:#ffd23e;color:#4a2b00;height:52px;display:grid;place-items:center}#spoon.on{background:#fff}#spoon svg{width:40px;height:40px}#spoon i{position:absolute;right:-7px;top:-8px;min-width:25px;height:25px;border-radius:13px;background:#fff;color:#123c46;font:800 16px/26px "Baloo 2",sans-serif;box-shadow:0 2px 4px rgba(3,60,58,.35)}#spoon.low{animation:call 1s infinite ease-in-out}@keyframes call{50%{transform:scale(1.09)}}
 .tools button{background:#0a6d69;color:#fff;border-radius:18px;min-width:76px;height:60px;font-size:15px;line-height:1.1}
 .tools button b{display:block;font-size:17px;font-weight:700}
 .tools button:active,.sheet button:active{transform:scale(.94)}
@@ -188,7 +188,7 @@ const LEVELS = [
   { map: 'p.s/pps/p.s/lll', jelly: 'l.l/plp/p.p/sss', hand: 'p', best: 7, moves: 12, tag: 'Kolay' },
   { map: 'pggg/pssg/pssg', jelly: 'spsp/gspg/pggs', hand: 'g', lines: 'r1< r2>', best: 6, moves: 12, tag: 'Orta' },
   { map: 'bbb/b.b/lll/.l.', jelly: 'lbl/l.l/blb/.b.', hand: 'b', lines: 'r0< r2< c0< c2>', best: 5, moves: 10, tag: 'Kolay' },
-  { map: 'sssb/sbbb/pppp', jelly: 'bbpp/ssss/bbpp', hand: 'b', best: 6, moves: 11, tag: 'Orta', tip: 'Sıkışırsan kaşığı dene, istediğin jöleyi eline alır.' },
+  { map: 'sssb/sbbb/pppp', jelly: 'bbpp/ssss/bbpp', hand: 'b', best: 6, moves: 11, tag: 'Orta', tip: 'Sıkışırsan sarı düğmeye bas, elindekini değiştir.' },
   // ---- customer 3
   { map: 'sss/lll/bbb', jelly: 'bsb/Sbs/lsl', hand: 'l', best: 5, moves: 10, tag: 'Kolay', tip: 'Donan jöle, ilk kalıp bitince çözülür.' },
   { map: 'sll/ssl/bbb', jelly: 'lss/bbb/llS', hand: 'b', best: 7, moves: 12, tag: 'Kolay' },
@@ -486,7 +486,7 @@ function hud() {
   $('n').className = left <= 2 ? 'low' : '';
   document.querySelector('.moves').style.display = limit === Infinity ? 'none' : ''; document.querySelector('.tools').style.visibility = lvl < 2 ? 'hidden' : '';
   $('undo').innerHTML = `<b>Geri al</b>${undos} hak`; $('undo').disabled = !undos || !hist.length || over;
-  const spare = spoons && !over; $('spoon').style.display = lvl < SPOON ? 'none' : ''; $('spoon').innerHTML = `<b>Kaşık</b>${spoons} adet`; $('spoon').disabled = !spare; $('spoon').className = spoon ? 'on' : spare && left <= 3 ? 'low' : '';
+  const spare = spoons && !over; $('spoon').style.display = lvl < SPOON ? 'none' : ''; $('spoon').innerHTML = `${SWAP}<i>${spoons}</i>`; $('spoon').setAttribute('aria-label', `Değiştir, ${spoons} hak`); $('spoon').disabled = !spare; $('spoon').className = spoon ? 'on' : spare && left <= 3 ? 'low' : '';
   const ten = lvl - lvl % 10; $('pips').innerHTML = LEVELS.slice(ten, ten + 10).map((_, i) => `<i class="${ten + i === lvl ? 'on' : won.has(ten + i) ? 'won' : ''}"></i>`).join('') + (streak > 1 ? `<b aria-label="İlk denemede bitirme serin ${streak}">${HAT}${streak}</b>` : '');
 }
 const home = c => cells[c].k === board.goal[c], settled = () => cells.filter((_, c) => home(c)).length, shown = () => cells.filter((p, c) => home(c) && !p.sugar).length;
@@ -543,7 +543,7 @@ function pickUp(c) {
   at(now + 330, () => { sfx.land(); o.v = 6; dishKick = 1; }); at(now + 390, () => { h.v = 6; if (h.home) stick(2); });
   finish(now + 400, board.shapes.map((_, i) => i).filter(i => locked[i] && !was[i])); hud(); save();
 }
-function wield(on) { spoon = on; press = null; sel = -1; say(on ? 'Hangi jöleyi istersin?' : null); hud(); }
+function wield(on) { spoon = on; press = null; sel = -1; say(on ? 'Elindekini hangisiyle değiştirelim?' : null); hud(); }
 function serve(i) { // a finished jelly hops onto the customer's plate and a lid closes its place; the last one stays for the finale
   if (!locked[i] || gone[i] || locked.every(Boolean)) return; gone[i] = performance.now(); served.push(i); sprites.delete('tray');
   tone(300, 620, .16, .2); at(gone[i] + HOP, () => { if (!gone[i]) return; sfx.land(); tone(880, 1175, .12, .14, 'triangle', .03); guest.hv = -190; });
@@ -562,7 +562,7 @@ function unpush(fast) { // exact reverse of the last push
 // finishing orders on the first try, one after another, earns a title
 const TITLES = [[3, 'Kalfa'], [5, 'Usta şef'], [10, 'Efsane şef']];
 const HAT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20.5h12v-6.2a4.8 4.8 0 1 0-1.7-9.2 5 5 0 0 0-8.6 0A4.8 4.8 0 1 0 6 14.3z" fill="#fff"/><path d="M6 17.2h12v3.3a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1z" fill="#ee2a5f"/></svg>';
-const LADLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><g transform="rotate(40 12 12)"><rect x="10.6" y="9" width="2.8" height="14" rx="1.4" fill="#e08700"/><ellipse cx="12" cy="6" rx="4.6" ry="5.8" fill="#ffbe0b"/><ellipse cx="12" cy="5.6" rx="2.9" ry="4" fill="#ffe56b"/></g></svg>';
+const SWAP = '<svg viewBox="0 0 40 40" aria-hidden="true"><path style="stroke:currentColor;stroke-width:4.2" fill="none" stroke-linecap="round" stroke-linejoin="round" d="M6 14h27M27 7l7 7-7 7M34 27H7M13 20l-7 7 7 7"/></svg>'; // to and fro: a round arrow would read as starting over
 function win(t) {
   const first = !won.has(lvl) && !tried.has(lvl), spare = limit - hist.length, last = lvl === LEVELS.length - 1; if (first) streak++;
   const gift = first && !last && (streak === 3 || streak % 5 === 0); if (gift) spoons = Math.min(9, spoons + 1);
@@ -573,7 +573,7 @@ function win(t) {
   if (title) at(t + 1500, () => { sfx.merge(7); buzz(25); });
   at(t + 750, () => sheet(title ? 'won chef' : 'won', title ? title[1] + '!' : 'Sipariş hazır!', note + (last ? ' 50 siparişin hepsi tamam, jölehane kapanabilir!' : ''),
     last ? 'Sipariş defterini aç' : 'Sıradaki sipariş', () => last ? openBook() : leave(lvl + 1), 'Bu siparişi tekrar hazırla', () => start(lvl),
-    gift ? 'Hediyen: 1 kaşık' : title || !first || streak < 2 ? '' : next ? `Serin ${streak} oldu. ${next[1]} için ${next[0] - streak} sipariş daha.` : `Efsane şef serisi: ${streak} sipariş`));
+    gift ? 'Hediyen: 1 değiştirme hakkı' : title || !first || streak < 2 ? '' : next ? `Serin ${streak} oldu. ${next[1]} için ${next[0] - streak} sipariş daha.` : `Efsane şef serisi: ${streak} sipariş`));
 }
 function lose(t) {
   const run = won.has(lvl) ? 0 : streak; if (!won.has(lvl)) { streak = 0; tried.add(lvl); save(); }
@@ -605,7 +605,7 @@ function sheet(kind, h, p, b1, f1, b2, f2, run) { // run: a line about the strea
   const box = card.box = board.shapes.map(m => { const q = m.map(pos), x = q.map(p => p.x), y = q.map(p => p.y), x0 = Math.min(...x) - P / 2, y0 = Math.min(...y) - P / 2; return { x0, y0, w: Math.max(...x) + P / 2 - x0, h: Math.max(...y) + P / 2 - y0 }; });
   const tall = Math.max(...box.map(b => b.h)), gap = card.gap = 14, k = card.k = Math.min(.62, 80 / tall, ($('order').clientWidth - 8 - gap * (box.length - 1)) / box.reduce((a, b) => a + b.w, 0));
   $('order').style.height = tall * k + (card.chef ? 64 : 34) + 'px';
-  $('run').innerHTML = run ? (run.startsWith('Hediyen') ? LADLE : HAT) + run : ''; $('run').style.display = run ? '' : 'none';
+  $('run').innerHTML = run ? (run.startsWith('Hediyen') ? SWAP : HAT) + run : ''; $('run').style.display = run ? '' : 'none';
   $('sh').textContent = h; $('sp').textContent = p; $('b1').textContent = b1; $('b2').textContent = b2;
   $('b1').onclick = f1; $('b2').onclick = f2; $('sheet').classList.add('up');
 }
@@ -791,9 +791,12 @@ function well(g, m) { // one empty mould
   g.save(); g.clip(); g.translate(0, P * .07); g.fillStyle = mix(base, '#ffffff', .42); outline(g, m, P * .482, P * .2); g.fill(); g.restore();
   for (const c of m) { const p = pos(c); g.save(); g.translate(p.x, p.y + P * .06); shape(g, board.goal[c], P * .19); g.fillStyle = base; g.fill('evenodd'); g.restore(); }
 }
-function choose(now) { // rings around everything the spoon can reach
-  const e = P * (.47 + (CALM ? 0 : .025 * Math.sin(now / 160)));
-  cells.forEach((_, c) => { if (!canSpoon(c)) return; const p = pos(c); g.beginPath(); g.roundRect(p.x - e, p.y - e, 2 * e, 2 * e, P * .2); g.lineWidth = P * .06; g.strokeStyle = '#ffd23e'; g.stroke(); });
+const fits = c => canSpoon(c) && board.goal[c] === hand.k && (cells[c].k !== hand.k || cells[c].sugar); // the held jelly would be home there
+function choose(now) { // places where the held jelly is wanted shine, the rest can still be picked but step back; which one is up to the player
+  const all = cells.map((_, c) => c).filter(c => !gone[board.of[c]]), good = all.filter(fits), e = P * (.47 + (CALM ? 0 : .025 * Math.sin(now / 160)));
+  for (const c of all) { const p = pos(c); g.beginPath();
+    if (good.length ? good.includes(c) : canSpoon(c)) { g.roundRect(p.x - e, p.y - e, 2 * e, 2 * e, P * .2); g.lineWidth = P * .075; g.strokeStyle = '#ffd23e'; g.stroke(); }
+    else { g.rect(p.x - P / 2, p.y - P / 2, P, P); g.fillStyle = 'rgba(207,238,230,.62)'; g.fill(); } }
 }
 function arrows(now, dt) {
   board.lines.forEach((L, l) => {
