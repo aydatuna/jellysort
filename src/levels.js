@@ -3,7 +3,7 @@
 // A finished mould stays finished: its jelly is served, and the others jump over the lid it leaves.
 // Pace: 1-5 calm, 6 a full tray, 7 moulds that touch and share their rows, 11 flaps, 16 a fruit that fits nowhere and stays in the hand,
 // 21 ice (a frozen jelly that lets go when the first mould is finished), 31 powdered sugar (the fruit only shows once that jelly comes into the hand), 33 ice with flaps,
-// 41-50 everything mixed. Peaks at 20, 30, 40 and 50, and a lighter order after every hard one. The spoon (booster) arrives at 20.
+// 41-50 everything mixed. Peaks at 20, 30, 40 and 50, and a lighter order after every hard one. The spoon (booster) arrives at 20; 30, 40 and 50 leave less room (best plus 4 or 5) so that it is worth using.
 const LEVELS = [
   // ---- customer 1
   { map: 'sss', jelly: 'ssl', hand: 's', best: 1, tag: 'Kolay', tip: 'Bir jöle lütfen! Elindekini oka sürükle.' },
@@ -37,7 +37,7 @@ const LEVELS = [
   { map: 'llll/s..b/ssbb', jelly: 'blls/b..s/lbsl', hand: 'l', lines: 'r2<', best: 7, moves: 12, tag: 'Orta' },
   { map: '..s../.sss./bbbbb', jelly: '..b../.bbb./sssss', hand: 'b', lines: 'r1> c1>', best: 6, moves: 11, tag: 'Kolay' },
   { map: 'ssp/spp/bbb/lll', jelly: 'bbb/lbl/ppp/sls', hand: 's', best: 7, moves: 12, tag: 'Kolay' },
-  { map: 'sssl/sbbl/sbbl/slll', jelly: 'lbbl/ssls/sbss/bllb', hand: 'l', lines: 'r3< c0>', best: 8, moves: 14, tag: 'Çok zor' },
+  { map: 'sssl/sbbl/sbbl/slll', jelly: 'lbbl/ssls/sbss/bllb', hand: 'l', lines: 'r3< c0>', best: 8, moves: 12, tag: 'Çok zor' },
   // ---- customer 4
   { map: '.l./llg/lgg/.g.', jelly: '.g./ggl/gll/.l.', sugar: '.-./x--/--x/.-.', hand: 'g', lines: 'c1>', best: 5, moves: 12, tag: 'Kolay', tip: 'Pudranın altında ne var? Eline gelince göreceğiz!' },
   { map: 'ssgg/ssgg/llll', jelly: 'slls/gggg/slls', sugar: '-x-x/---x/-x-x', hand: 'g', lines: 'c0< r0>', best: 6, moves: 13, tag: 'Orta' },
@@ -48,7 +48,7 @@ const LEVELS = [
   { map: 'ppps/p..s/ggss', jelly: 'gssp/p..p/gSsp', hand: 'p', lines: 'c3< c0<', best: 7, moves: 12, tag: 'Zor' },
   { map: 'gssp/ggsp/bbbp', jelly: 'bpbg/gsss/pbpg', sugar: '-xx-/--x-/-xx-', hand: 's', lines: 'r0<', best: 7, moves: 14, tag: 'Orta' },
   { map: 'ppp/lpp/lll', jelly: 'lsl/plp/ppp', sugar: 'x--/xx-/x--', hand: 'l', lines: 'r0> r1<', best: 5, moves: 12, tag: 'Kolay' },
-  { map: 'sspp/slbp/slbp/llbb', jelly: 'pllp/lppl/bssb/bssb', sugar: '---x/x-x-/x-x-/---x', hand: 's', lines: 'r1< c2>', best: 9, moves: 16, tag: 'Çok zor' },
+  { map: 'sspp/slbp/slbp/llbb', jelly: 'pllp/lppl/bssb/bssb', sugar: '---x/x-x-/x-x-/---x', hand: 's', lines: 'r1< c2>', best: 9, moves: 14, tag: 'Çok zor' },
   // ---- customer 5
   { map: 'ssl/s.l/bbl/bbl', jelly: 'blb/b.b/lsl/Sls', hand: 'l', lines: 'r0>', best: 7, moves: 12, tag: 'Kolay' },
   { map: 'pggs/ppgs/llls', jelly: 'gllp/ssgs/gppl', sugar: 'xx--/---x/xx--', hand: 'p', lines: 'r0< r1>', best: 8, moves: 15, tag: 'Orta' },
@@ -59,5 +59,5 @@ const LEVELS = [
   { map: 'ppll/pbbl/ssbl/ssss', jelly: 'plss/sbpb/lPls/ssbp', hand: 'l', best: 8, moves: 13, tag: 'Zor' },
   { map: 'llss/lbbs/llss/pppp', jelly: 'lpll/bsps/bsps/lpll', sugar: 'x--x/----/-xx-/-xx-', hand: 's', lines: 'r0<', best: 8, moves: 15, tag: 'Zor' },
   { map: '.l./lll/ppp/.p.', jelly: '.p./ppp/lll/.s.', hand: 'l', lines: 'r2>', best: 5, moves: 10, tag: 'Kolay' },
-  { map: 'pssg/pllg/pllg/pbbg', jelly: 'lggl/pPpp/bssb/lggl', sugar: 'x--x/----/-xx-/-xx-', hand: 'p', lines: 'c3< c2<', best: 11, moves: 18, tag: 'Çok zor', tip: 'Son sipariş! Sana güveniyorum.' },
+  { map: 'pssg/pllg/pllg/pbbg', jelly: 'lggl/pPpp/bssb/lggl', sugar: 'x--x/----/-xx-/-xx-', hand: 'p', lines: 'c3< c2<', best: 11, moves: 16, tag: 'Çok zor', tip: 'Son sipariş! Sana güveniyorum.' },
 ];
