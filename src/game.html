@@ -110,7 +110,7 @@ const easeOut = u => 1 - (1 - u) ** 3, easeIn = u => u * u, back = u => 1 + 2.4 
 let W, H, dpr, P, S, ox, oy, handX, handY; // layout
 const load = () => { try { return JSON.parse(localStorage.getItem('jellysort-2')) || {}; } catch { return {}; } };
 const save = () => { try { localStorage.setItem('jellysort-2', JSON.stringify({ last: lvl, won: [...won], tried: [...tried], streak, muted })); } catch {} };
-let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, over, warn, busy = 0, queue = [], trayB = 0, thawed = false, chill = 0, press = null, sel = -1, nudge = 0;
+let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, gone, served, glide, over, warn, busy = 0, queue = [], trayB = 0, thawed = false, chill = 0, press = null, sel = -1, nudge = 0;
 let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, flaps = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), tried = new Set(saved.tried || []), streak = saved.streak || 0, muted = !!saved.muted, dishKick = 0, run = 0;
 
 // ---------- sound (all synthesised) ----------
@@ -175,11 +175,14 @@ const pos = c => ({ x: ox + board.at[c][0] * P, y: oy + board.at[c][1] * P });
 // d = 1 pushes from the first cell towards the last, d = -1 the other way
 const ordered = (l, d) => d === 1 ? board.lines[l].cells : [...board.lines[l].cells].reverse();
 const path = (l, d) => ordered(l, d).filter(c => !locked[board.of[c]]); // a finished mould stays finished: jellies jump over it
+const allOut = l => board.lines[l].shapes.every(i => gone[i]); // the whole line has been served
 const shut = l => board.lines[l].shapes.every(i => locked[i]);
 const frozen = l => board.lines[l].ice && !thawed;
 const open = (l, d) => { const L = board.lines[l]; return (!L.end || L.end === d) && !shut(l) && !frozen(l); }; // can a jelly go in here
-const beside = (l, d, far) => { const L = board.lines[l], p = pos(L.full[d === 1 ? 0 : L.full.length - 1]); return { x: p.x - L.dx * d * P * far, y: p.y - L.dy * d * P * far }; };
-const arrow = (l, d) => beside(l, d, .81), mouth = (l, d) => beside(l, d, 1);
+// a finished jelly leaves the tray, so a line now begins at the first mould that is still in play
+const ends = (l, d) => { const a = board.lines[l].full, e = d === 1 ? a : [...a].reverse(), i = Math.max(0, e.findIndex(c => !gone[board.of[c]])); return { cell: e[i], lid: i > 0 }; };
+const beside = (l, d, far) => { const L = board.lines[l], p = pos(ends(l, d).cell); return { x: p.x - L.dx * d * P * far, y: p.y - L.dy * d * P * far }; };
+const arrow = (l, d) => beside(l, d, ends(l, d).lid ? .67 : .81), mouth = (l, d) => beside(l, d, 1);
 function layout() {
   W = innerWidth; H = innerHeight; dpr = Math.min(3, devicePixelRatio || 1);
   cv.width = W * dpr; cv.height = H * dpr;
@@ -192,7 +195,7 @@ function layout() {
   handX = W / 2; handY = low - 50;
   const lip = oy - (board.up + .1) * P; trayB = oy + (board.h + board.down + .1) * P; guest.x = ox - 1.15 * P + 56; guest.y = lip + 2;
   $('tip').style.left = guest.x + 40 - Math.max(0, (W - 520) / 2) + 'px'; $('tip').style.maxWidth = Math.min(270, W / 2 + Math.min(W, 520) / 2 - guest.x - 50) + 'px'; $('tip').style.bottom = H - lip + 5 + 'px';
-  sprites.clear();
+  sprites.clear(); glide = {};
   cells.forEach((p, c) => { p.q = []; Object.assign(p, pos(c)); });
   hand.q = []; hand.x = handX; hand.y = handY;
 }
@@ -323,7 +326,7 @@ function start(n) {
   const L = LEVELS[n]; board = build(L);
   cells = board.start.slice(0, -1).map(make); hand = make(board.start[board.start.length - 1]);
   board.sugar.forEach((c, i) => Object.assign(cells[c], { sugar: true, coat: 1, grain: i % 3 }));
-  hist = []; limit = L.moves || Infinity; undos = 3; locked = board.shapes.map(() => false); merge = board.shapes.map(() => 0); thawed = false; chill = 0;
+  hist = []; limit = L.moves || Infinity; undos = 3; locked = board.shapes.map(() => false); merge = board.shapes.map(() => 0); gone = board.shapes.map(() => 0); served = []; glide = {}; thawed = false; chill = 0;
   board.lines.forEach(l => { l.x = l.v = 0; });
   flaps = board.lines.flatMap((L, l) => L.end ? [{ l, d: -L.end, a: 0, v: 0, shake: 0 }] : []);
   save();
@@ -347,7 +350,7 @@ function hud() {
   $('undo').innerHTML = `<b>Geri al</b>${undos} hak`; $('undo').disabled = !undos || !hist.length || over;
   const ten = lvl - lvl % 10; $('pips').innerHTML = LEVELS.slice(ten, ten + 10).map((_, i) => `<i class="${ten + i === lvl ? 'on' : won.has(ten + i) ? 'won' : ''}"></i>`).join('') + (streak > 1 ? `<b aria-label="İlk denemede bitirme serin ${streak}">${HAT}${streak}</b>` : '');
 }
-const home = c => cells[c].k === board.goal[c], settled = () => cells.filter((_, c) => home(c)).length;
+const home = c => cells[c].k === board.goal[c], settled = () => cells.filter((_, c) => home(c)).length, shown = () => cells.filter((p, c) => home(c) && !p.sugar).length;
 function check() { cells.forEach((p, c) => { p.home = home(c) && !p.sugar; }); locked = board.shapes.map(m => m.every(home)); hand.home = false; }
 // swing a piece between the dish and an entry, bowing out to the side when the entry is on top
 function bow(l, d, from, to) { const L = board.lines[l], m = mouth(l, d), top = L.dy && d === 1, side = m.x <= W / 2 + 1 ? -1 : 1;
@@ -360,8 +363,7 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   if (!open(l, d)) { refuse(l, d); return; }
   const now = performance.now();
   if (now < busy) { if (queue.length < 2) queue.push([l, d, dropped]); return; }
-  const list = path(l, d), h = hand, N = list.length, o = cells[list[N - 1]], before = settled(), was = locked, lead = dropped ? 45 : PRESENT;
-  list.forEach((c, i) => unveil(cells[c], now + lead + 30 + i * 16)); // moving shakes the sugar off
+  const list = path(l, d), h = hand, N = list.length, o = cells[list[N - 1]], before = shown(), was = locked, lead = dropped ? 45 : PRESENT;
   for (let i = N - 1; i > 0; i--) cells[list[i]] = cells[list[i - 1]];
   cells[list[0]] = h; hand = o;
   hist.push({ l, d, list, thawed }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
@@ -375,23 +377,28 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   const e = mouth(l, -d), t = now + lead + N * 16, dish = { x: handX, y: handY };
   const far = vault(pos(list[N - 1]), e), out = far.hop ? 190 : 80;
   o.q = [{ t, dur: 80, ...e, ease: easeOut, ...far, ...(far.hop ? { dur: out } : {}) }, { t: t + out, dur: RETURN, ...dish, ...bow(l, -d, e, dish), ease: u => u * u * (3 - 2 * u) }];
-  const fresh = settled() - before, n = L.full.filter(home).length, done = board.shapes.map((_, i) => i).filter(i => locked[i] && !was[i]);
+  const fresh = shown() - before, n = L.full.filter(c => cells[c].home).length, done = board.shapes.map((_, i) => i).filter(i => locked[i] && !was[i]);
+  unveil(o, t + out + RETURN); // sugar travels with its jelly and only comes off in the hand
   at(t, () => flapOut(l, -d)); at(t + 20, () => { sfx.pop(clamp(n, 0, 7)); o.v = 6; });
   at(t + out + RETURN, () => { if (hand === o && !(press && press.grab)) { sfx.land(); o.v = 5; dishKick = 1; } });
-  if (fresh > 0 && !done.length) at(now + lead + 125, () => { stick(Math.min(3, fresh)); buzz(6); list.forEach(c => { if (home(c)) cells[c].v += 4 * wob; }); });
+  if (fresh > 0 && !done.length) at(now + lead + 125, () => { stick(Math.min(3, fresh)); buzz(6); list.forEach(c => { if (cells[c].home) cells[c].v += 4 * wob; }); });
   done.forEach(i => board.shapes[i].forEach(c => unveil(cells[c], t + 60)));
   done.forEach((i, j) => { // finished mould: pieces melt into one
     const t2 = t + 190 + j * 140, k = locked.filter(Boolean).length - done.length + j, own = board.shapes[i];
-    at(t2, () => { if (!locked[i]) return; merge[i] = performance.now(); sfx.merge(k); buzz(25); mood('happy'); at(performance.now() + 1100, () => over || mood('calm')); own.forEach(c => { const p = pos(c); burst(p.x, p.y, board.goal[c], 6, P * .4); }); });
+    at(t2, () => { if (!locked[i]) return; merge[i] = performance.now(); sfx.merge(k); buzz(25); mood('happy'); at(performance.now() + 1100, () => over || mood('calm')); own.forEach(c => { const p = pos(c); burst(p.x, p.y, board.goal[c], 6, P * .4); }); at(performance.now() + (CALM ? 0 : 420), () => serve(i)); });
   });
   if (!thawed && done.length) { if (!board.ice.length) thawed = true; else { at(t + 330, () => { thawed = true; shatter(); }); busy = Math.max(busy, t + 340); } }
   if (locked.every(Boolean)) win(t + 610 + (done.length - 1) * 140);
   if (!over && hist.length >= limit) lose(t + 520);
 }
+function serve(i) { // a finished jelly hops onto the customer's plate and a lid closes its place; the last one stays for the finale
+  if (!locked[i] || gone[i] || locked.every(Boolean)) return; gone[i] = performance.now(); served.push(i); sprites.delete('tray');
+  tone(300, 620, .16, .2); at(gone[i] + HOP, () => { if (!gone[i]) return; sfx.land(); tone(880, 1175, .12, .14, 'triangle', .03); guest.hv = -190; });
+}
 function unpush(fast) { // exact reverse of the last push
   const { l, d, list, thawed: was0 } = hist.pop(), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
   hand = cells[list[0]]; for (let i = 0; i < N - 1; i++) cells[list[i]] = cells[list[i + 1]]; cells[list[N - 1]] = o;
-  thawed = was0; const was = locked; check(); locked.forEach((k, i) => { if (k !== was[i]) merge[i] = k ? now : 0; });
+  thawed = was0; const was = locked; check(); locked.forEach((k, i) => { if (k !== was[i]) { merge[i] = k ? now : 0; if (!k && gone[i]) { gone[i] = 0; served = served.filter(j => j !== i); sprites.delete('tray'); } } });
   const e = mouth(l, -d), m = mouth(l, d);
   o.q = [{ t: now, dur, ...e, ...bow(l, -d, o, e), ease: easeIn }, { t: now + dur, dur: 90, ...pos(list[N - 1]), ease: easeOut, ...vault(e, pos(list[N - 1])) }];
   for (let i = 0; i < N - 1; i++) cells[list[i]].q = [{ t: now + dur, dur: 120, ...pos(list[i]), ease: easeOut, ...vault(pos(list[i + 1]), pos(list[i])) }];
@@ -532,7 +539,8 @@ function flapOut(l, d) { const f = flapOf(l, d); if (f) { f.v = 17; f.wide = per
 function flapShut(f) { f.shake = performance.now(); f.v = -3; tone(190, 140, .08, .3); buzz(12); }
 function drawFlaps(now, dt) {
   for (const f of flaps) {
-    const L = board.lines[f.l], end = pos(L.full[f.d === 1 ? 0 : L.full.length - 1]), ajar = press && press.l === f.l && press.d === -f.d ? .3 : 0;
+    if (allOut(f.l)) continue;
+    const L = board.lines[f.l], end = pos(ends(f.l, f.d).cell), ajar = press && press.l === f.l && press.d === -f.d ? .3 : 0;
     f.v += ((f.wide > now ? 1 : ajar) - f.a) * 420 * dt - f.v * 17 * dt; f.a = clamp(f.a + f.v * dt, -.12, 1.15);
     const u = (now - f.shake) / 1000, sh = u < .45 && !CALM ? Math.sin(u * 55) * (1 - u / .45) * P * .05 : 0;
     g.save(); g.translate(end.x, end.y); g.rotate(Math.atan2(-L.dy * f.d, -L.dx * f.d)); g.translate(0, sh);
@@ -608,14 +616,17 @@ function drawTray(g) {
   g.save(); g.shadowColor = 'rgba(3,60,58,.5)'; g.shadowBlur = 22 * dpr; g.shadowOffsetY = 11 * dpr; g.fillStyle = '#8fcfc4'; g.beginPath(); g.roundRect(x, y + P * .12, w, h, R); g.fill(); g.restore();
   g.fillStyle = '#f0fffb'; g.beginPath(); g.roundRect(x, y, w, h, R); g.fill(); // lit rim, then the soft silicone face
   g.fillStyle = '#cfeee6'; g.beginPath(); g.roundRect(x + P * .07, y + P * .07, w - P * .14, h - P * .14, R - P * .07); g.fill();
-  for (const q of flaps) { // the groove runs on past the doors and fades out: this is a way out, not a wall
-    const L = board.lines[q.l], e = pos(L.full[q.d === 1 ? 0 : L.full.length - 1]); g.save(); g.translate(e.x, e.y); g.rotate(Math.atan2(-L.dy * q.d, -L.dx * q.d));
+  for (const q of flaps) if (!allOut(q.l)) { // the groove runs on past the doors and fades out: this is a way out, not a wall
+    const L = board.lines[q.l], e = pos(ends(q.l, q.d).cell); g.save(); g.translate(e.x, e.y); g.rotate(Math.atan2(-L.dy * q.d, -L.dx * q.d));
     const f = g.createLinearGradient(P * .5, 0, P * 1.1, 0); f.addColorStop(0, '#93ccc1'); f.addColorStop(1, '#93ccc100'); g.fillStyle = f;
     g.beginPath(); g.moveTo(P * .4, -P * .44); g.lineTo(P * .6, -P * .44); g.quadraticCurveTo(P * .85, -P * .45, P * 1.1, -P * .56); g.lineTo(P * 1.1, P * .56); g.quadraticCurveTo(P * .85, P * .45, P * .6, P * .44); g.lineTo(P * .4, P * .44); g.fill(); g.restore();
   }
   g.save(); g.translate(0, P * .035); g.fillStyle = '#f0fffb'; outline(g, board.at.map((_, c) => c), P * .54, P * .26); g.fill(); g.restore();
   g.fillStyle = '#dcf4ee'; outline(g, board.at.map((_, c) => c), P * .5, P * .22); g.fill(); // ridges between touching moulds
-  board.shapes.forEach(m => well(g, m));
+  board.shapes.forEach((m, i) => gone[i] ? lid(g, m) : well(g, m));
+}
+function lid(g, m) { // a served mould: flat silicone, nothing left to do here
+  g.fillStyle = '#b9e0d7'; outline(g, m, P * .47, P * .2); g.fill(); g.save(); g.translate(0, P * .03); g.fillStyle = '#d3f0e8'; outline(g, m, P * .455, P * .19); g.fill(); g.restore();
 }
 function well(g, m) { // one empty mould
   const [lt, base, deep] = COLOURS[board.goal[m[0]]];
@@ -623,12 +634,13 @@ function well(g, m) { // one empty mould
   g.save(); g.clip(); g.translate(0, P * .07); g.fillStyle = mix(base, '#ffffff', .42); outline(g, m, P * .482, P * .2); g.fill(); g.restore();
   for (const c of m) { const p = pos(c); g.save(); g.translate(p.x, p.y + P * .06); shape(g, board.goal[c], P * .19); g.fillStyle = base; g.fill('evenodd'); g.restore(); }
 }
-function arrows(now) {
+function arrows(now, dt) {
   board.lines.forEach((L, l) => {
     for (const d of [1, -1]) {
       const cold = frozen(l) && (!L.end || L.end === d); if (!open(l, d) && !cold) continue;
       const carry = press && press.grab, on = press && press.l === l && press.d === d, bad = warn && warn.l === l && warn.d === d, guide = lvl === 0 && !hist.length && l === 0 && d === 1, lit = on || bad || guide || sel === l || now < nudge;
-      const a = arrow(l, d), push = (on ? 4 : carry && !CALM ? Math.sin(now / 150) * 2 : 0) + (guide && !CALM ? Math.sin(now / 170) * 4 : 0), z = P * .085, r = P * (guide || on ? .25 : carry ? .235 : .21);
+      const to = arrow(l, d), a = glide[l + '|' + d] = glide[l + '|' + d] || { ...to }, e = CALM ? 1 : 1 - Math.exp(-dt * 11); a.x += (to.x - a.x) * e; a.y += (to.y - a.y) * e; // slides in when the mould beside it is served
+      const push = (on ? 4 : carry && !CALM ? Math.sin(now / 150) * 2 : 0) + (guide && !CALM ? Math.sin(now / 170) * 4 : 0), z = P * .085, r = P * (guide || on ? .25 : carry ? .235 : .21);
       g.save(); g.translate(a.x + L.dx * d * push, a.y + L.dy * d * push);
       g.fillStyle = cold ? '#e3f5fd' : lit ? '#ffd23e' : carry ? '#0f8f88' : '#9fd3c8'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
       g.lineWidth = P * .065; g.lineCap = 'round'; g.lineJoin = 'round'; g.strokeStyle = cold ? '#a9d6ee' : lit ? '#4a2b00' : carry ? '#fff' : '#0a6d69'; g.beginPath();
@@ -646,7 +658,7 @@ function ghost(now) {
 // the row or column under the carried jelly lights up from end to end
 function lane() {
   if (!press || !press.grab || press.l < 0) return;
-  const L = board.lines[press.l], e = P * .53, u = L.dx * P * .62, v = L.dy * P * .62, cells = path(press.l, 1), first = L.full[0], last = L.full[L.full.length - 1];
+  const L = board.lines[press.l], e = P * .53, u = L.dx * P * .62, v = L.dy * P * .62, cells = path(press.l, 1), first = cells[0], last = cells[cells.length - 1];
   for (let i = 0; i < cells.length;) { // a finished mould in the way stays dark: the jellies will jump over it
     let j = i; const near = (p, q) => Math.abs(pos(p).x - pos(q).x) + Math.abs(pos(p).y - pos(q).y) < P * 1.1; while (j + 1 < cells.length && near(cells[j], cells[j + 1])) j++;
     const a = pos(cells[i]), b = pos(cells[j]), s = cells[i] === first ? 1 : 0, t = cells[j] === last ? 1 : 0; i = j + 1;
@@ -671,6 +683,22 @@ function aim() { // nearest entry to the point between the finger and the jelly,
   const [l, d] = best || [-1, 0]; if (l === f.l && d === f.d) return;
   f.l = l; f.d = d; if (l >= 0) { sfx.touch(); buzz(5); }
 }
+// what has been served so far, in a row on the plate beside the customer
+const HOP = 460;
+function plateful(now) {
+  if (!served.length) return;
+  const lip = oy - (board.up + .1) * P, right = ox + (board.w + 1.15) * P - 16, wide = Math.min(52 * (board.shapes.length - 1) + 14, right - guest.x - 34), slot = (wide - 14) / (board.shapes.length - 1), x0 = right - wide, foot = lip - 9;
+  const u0 = CALM ? 1 : clamp((now - gone[served[0]]) / 260, 0, 1), grow = back(u0);
+  g.save(); g.translate(right - wide / 2, lip); g.scale(grow, grow); g.fillStyle = 'rgba(3,60,58,.28)'; g.beginPath(); g.roundRect(-wide / 2 + 10, -4, wide - 20, 6, 3); g.fill(); g.fillStyle = '#b4ddd4'; g.beginPath(); g.roundRect(-wide / 2 + 14, -7, wide - 28, 6, 3); g.fill(); g.fillStyle = '#f0fffb'; g.beginPath(); g.roundRect(-wide / 2, -11, wide, 7, 3.5); g.fill(); g.restore();
+  served.forEach((i, n) => { // on its way the whole mould shrinks into a single jelly
+    const k = board.goal[board.shapes[i][0]], s = melted(i, k), one = jelly(k, S), z1 = Math.min(slot - 3, 36) / S, z0 = z1 * S / Math.max(s.w, s.h) * 1.5, u = CALM ? 1 : clamp((now - gone[i]) / HOP, 0, 1), e = u * u * (3 - 2 * u), t = (now - gone[i] - HOP) / 1000;
+    const x = s.x + (x0 + 7 + slot * (n + .5) - s.x) * e, y = s.y + (foot - S * z1 / 2 - s.y) * e - Math.sin(u * Math.PI) * 46, q = t > 0 && !CALM ? Math.exp(-7 * t) * Math.sin(t * 24) * .22 : 0, turn = clamp((u - .45) / .35, 0, 1);
+    g.save(); g.translate(x, y + q * S * z1 / 2);
+    if (turn < 1) { const z = 1 + (z0 - 1) * e; g.globalAlpha = 1 - turn; g.drawImage(s.o, -s.w * z / 2, -s.h * z / 2, s.w * z, s.h * z); }
+    if (turn > 0) { const z = z1 * (1 + (1 - e) * .8); g.globalAlpha = turn; g.scale(z * (1 + q), z * (1 - q)); g.drawImage(one.o, -one.w / 2, -one.h / 2, one.w, one.h); }
+    g.restore();
+  });
+}
 function frame(now) {
   const dt = clamp((now - (frame.t || now - 16)) / 1000, .001, .034); frame.t = now;
   events.sort((a, b) => a.t - b.t);
@@ -682,7 +710,7 @@ function frame(now) {
   g.fillStyle = '#f0fffb'; g.beginPath(); g.arc(0, 0, 59, 0, 7); g.fill(); g.restore();
   g.fillStyle = '#b4ddd4'; g.beginPath(); g.arc(handX, handY + dishKick * 5, 49, 0, 7); g.fill();
   const su = CALM ? 1 : clamp((now - slide.t) / (slide.to ? 300 : 520), 0, 1), sy = slide.from + (slide.to - slide.from) * (slide.to ? su * su : 1 - (1 - su) ** 3);
-  g.save(); g.translate(0, sy); customer(now, dt); plate(); lane(); arrows(now);
+  g.save(); g.translate(0, sy); customer(now, dt); plate(); lane(); arrows(now, dt);
   const flying = [], shift = cells.map(() => ({ x: 0, y: 0 }));
   board.lines.forEach((L, l) => { // a touched line leans the way it will move
     const on = press && press.l === l && !over; L.v += (((on ? press.d * (press.grab ? P * .11 : 5) : 0) - L.x) * 520 - L.v * 24) * dt; L.x += L.v * dt;
@@ -700,6 +728,7 @@ function frame(now) {
   }
   board.shapes.forEach((own, i) => {
     if (!merge[i]) return own.forEach(c => { const p = cells[c]; p.q.length && p.q[0].cx !== undefined && p.q[0].x0 !== undefined ? flying.push(p) : draw(p, shift[c].x, shift[c].y); });
+    if (gone[i]) return;
     const u = (now - merge[i]) / 1000, w = Math.exp(-7 * u) * Math.sin(u * 24) * (CALM ? 0 : .13), s = melted(i, board.goal[own[0]]);
     g.save(); g.translate(s.x, s.y); g.scale(1 + w * .6, 1 - w); g.drawImage(s.o, -s.w / 2, -s.h / 2, s.w, s.h);
     if (u < .6 && !CALM) { // a band of light runs over the new jelly
@@ -708,7 +737,7 @@ function frame(now) {
     }
     g.restore();
   });
-  drawFlaps(now, dt); iceBlocks(now); g.restore(); step(hand, now, dt); if (press && press.grab) { carry(dt); hand.vx = press.vx; hand.vy = press.vy; } else if (lvl === 0 && !hist.length && !over && !hand.q.length) ghost(now); flying.forEach(p => draw(p));
+  drawFlaps(now, dt); iceBlocks(now); plateful(now); g.restore(); step(hand, now, dt); if (press && press.grab) { carry(dt); hand.vx = press.vx; hand.vy = press.vy; } else if (lvl === 0 && !hist.length && !over && !hand.q.length) ghost(now); flying.forEach(p => draw(p));
   if (hand.big) { const idle = CALM || hand.q.length ? 0 : Math.sin(now / 520) * .012; hand.sq += idle * .12; draw(hand, 0, press && !press.grab ? -7 : 0); }
   bits = bits.filter(b => (b.life -= dt * 1.5) > 0);
   for (const b of bits) {
@@ -721,13 +750,13 @@ function frame(now) {
 // ---------- input: carry the held jelly to an end of a line. Shortcuts: tap an arrow, tap the end piece of a line, or swipe along a line ----------
 function hit(x, y) {
   let best = null, near = P * .75;
-  board.lines.forEach((L, l) => { for (const d of [1, -1]) if (open(l, d)) { const a = arrow(l, d), r = Math.hypot(a.x - x, a.y - y); if (r < Math.max(near, best ? 0 : 24)) { near = r; best = { l, d }; } } });
+  board.lines.forEach((L, l) => { for (const d of [1, -1]) if (open(l, d)) { const a = glide[l + '|' + d] || arrow(l, d), r = Math.hypot(a.x - x, a.y - y); if (r < Math.max(near, best ? 0 : 24)) { near = r; best = { l, d }; } } });
   if (best && near < P * .5) return best;
   let cell = -1, away = P * .62;
-  cells.forEach((_, c) => { const p = pos(c), r = Math.hypot(p.x - x, p.y - y); if (r < away) { away = r; cell = c; } });
+  cells.forEach((_, c) => { if (gone[board.of[c]]) return; const p = pos(c), r = Math.hypot(p.x - x, p.y - y); if (r < away) { away = r; cell = c; } });
   if (cell < 0 || (best && near < away)) return best;
   const mine = board.lines.map((L, l) => ({ L, l })).filter(o => o.L.cells.includes(cell) && !shut(o.l)); if (!mine.length) return null;
-  const only = mine.length === 1 ? mine[0] : null, i = only ? only.L.cells.indexOf(cell) : 1;
+  const only = mine.length === 1 ? mine[0] : null, i = only ? only.L.cells.filter(c => !gone[board.of[c]]).indexOf(cell) : 1;
   return i === 1 ? { l: -1, cell } : { l: only.l, d: i === 0 ? 1 : -1, cell };
 }
 cv.addEventListener('pointerdown', e => {
@@ -771,6 +800,6 @@ addEventListener('resize', layout);
 document.addEventListener('contextmenu', e => e.preventDefault());
 
 $('snd').setAttribute('aria-pressed', !muted); start(clamp(+saved.last || 0, 0, LEVELS.length - 1)); requestAnimationFrame(frame);
-window.game = { movesFrom, open, guest, jelly, get state() { return { lvl, thawed, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked] }; }, get board() { return board; }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
+window.game = { movesFrom, open, guest, jelly, get state() { return { lvl, thawed, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked], gone: gone.map(Boolean) }; }, get board() { return board; }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
 }
 </script></body></html>

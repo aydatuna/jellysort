@@ -2,7 +2,7 @@
 // An order is drawn as a map: one letter per cell, the letter says which fruit that cell wants (s strawberry, l lemon, b blueberry, p pear, g grapes),
 // '.' is empty, '/' starts the next row, '|' starts the next row after a gap. Touching cells with the same letter are one mould.
 // `jelly` has the same shape and says what lies there at the start; a capital letter is frozen: no line through it moves until the first mould is finished.
-// `sugar` also has the same shape: an x marks a jelly covered in powdered sugar, whose fruit stays hidden until it is moved. It changes nothing for the solver.
+// `sugar` also has the same shape: an x marks a jelly covered in powdered sugar, whose fruit stays hidden until it comes into the hand. It changes nothing for the solver.
 // Every run of two or more touching cells in a row or column is a line: r0, r1.. and c0, c1.. (a second run in the same row is r0b, then r0c).
 // `lines` changes them: '-c1' takes one away, 'r0>' can only be pushed forwards, 'r0<' only backwards.
 const Solver = (() => {
