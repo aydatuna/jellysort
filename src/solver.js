@@ -1,7 +1,7 @@
 // Reads an order and finds short ways to finish it.
 // An order is drawn as a map: one letter per cell, the letter says which fruit that cell wants (s strawberry, l lemon, b blueberry, p pear, g grapes),
 // '.' is empty, '/' starts the next row, '|' starts the next row after a gap. Touching cells with the same letter are one mould.
-// `jelly` has the same shape and says what lies there at the start; a capital letter is frozen: no line through it moves until any mould has been finished once.
+// `jelly` has the same shape and says what lies there at the start; a capital letter is frozen: no line through it moves until the first mould is finished.
 // `sugar` also has the same shape: an x marks a jelly covered in powdered sugar, whose fruit stays hidden until it is moved. It changes nothing for the solver.
 // Every run of two or more touching cells in a row or column is a line: r0, r1.. and c0, c1.. (a second run in the same row is r0b, then r0c).
 // `lines` changes them: '-c1' takes one away, 'r0>' can only be pushed forwards, 'r0<' only backwards.
@@ -33,44 +33,35 @@ const Solver = (() => {
     });
     const left = Math.min(...b.at.map(a => a[0])); b.at.forEach(a => { a[0] = Math.round((a[0] - left) * 100) / 100; a[1] = Math.round(a[1] * 100) / 100; });
     b.lines.forEach(l => { l.cells = l.full; l.ice = l.full.some(c => b.ice.includes(c)); l.shapes = b.shapes.flatMap((m, i) => l.full.some(c => m.includes(c)) ? [i] : []); });
+    b.of = b.goal.map((_, c) => b.shapes.findIndex(m => m.includes(c)));
     b.start.push(FRUIT.indexOf(L.hand)); b.marks = marks; return b;
   }
   // The last entry of a board is the piece in the hand. Pushing a line moves every piece one cell on and drops the far one into the hand.
   const push = (s, cells) => { const a = s.slice(); let h = s[s.length - 1]; for (const c of cells) { const t = a[c]; a[c] = h; h = t; } a[a.length - 1] = h; return a; };
   const isDone = (s, shape, goal) => shape.every(c => s[c] === goal[c]);
+  // A finished mould is finished for good: whatever is pushed through its line jumps over it.
+  const path = (b, s, cells) => cells.filter(c => !isDone(s, b.shapes[b.of[c]], b.goal));
   const ways = b => b.lines.flatMap((l, i) => [1, -1].filter(d => !l.end || l.end === d).map(d => ({ hit: [i, d], ice: l.ice, cells: d === 1 ? l.cells : [...l.cells].reverse() })));
-  const anyDone = (b, s) => b.shapes.some(m => isDone(s, m, b.goal));
-  // how many different boards there are: decides between the exact answer and the quick one
-  const size = b => { const n = {}; let k = 1, i = 0; for (const c of b.start) { n[c] = (n[c] || 0) + 1; k *= ++i / n[c]; } return k; };
-  // Fewest moves from every board without ice, walking backwards from the finished one. While the ice holds, look forward to every way of breaking it.
-  function table(b) {
-    const n = b.start.length, C = 5, spare = b.start.slice(); b.goal.forEach(g => spare.splice(spare.indexOf(g), 1));
-    const code = s => { let k = 0; for (let i = 0; i < n; i++) k = k * C + s[i]; return k; }, end = [...b.goal, spare[0]], dist = new Map([[code(end), 0]]), back = ways(b).map(w => [...w.cells].reverse());
-    let edge = [end]; for (let d = 1; edge.length; d++) { const next = []; for (const s of edge) for (const m of back) { const a = push(s, m), k = code(a); if (!dist.has(k)) { dist.set(k, d); next.push(a); } } edge = next; }
-    const free = s => { const d = dist.get(code(s)); return d === undefined ? Infinity : d; }, go = ways(b).filter(w => !w.ice);
-    return { get: (s, melted) => {
-      if (!b.ice.length || melted || anyDone(b, s)) return free(s);
-      let best = Infinity, edge = [s]; const seen = new Set([code(s)]);
-      for (let d = 1; edge.length && d < best; d++) { const next = []; for (const e of edge) for (const w of go) { const a = push(e, w.cells), k = code(a); if (seen.has(k)) continue; seen.add(k); if (anyDone(b, a)) best = Math.min(best, d + free(a)); else next.push(a); } edge = next; }
-      return best;
-    } };
-  }
-  // Too many boards to list: keep only the most promising ones at every step. What it finds can always be played, it may just not be the very shortest.
-  function search(b, start, limit = 60, width = 140, melted = false) {
-    const moves = ways(b), wrong = s => b.goal.reduce((k, g, c) => k + (s[c] !== g), 0); let edge = [{ s: start, wrong: wrong(start), free: !b.ice.length || melted || anyDone(b, start) }]; if (!edge[0].wrong) return { moves: 0, way: [] };
-    const seen = new Set([start.join('') + edge[0].free]);
+  // Looks for a short way to finish the order, keeping only the most promising boards at every step. What it finds can always be played.
+  function search(b, start, limit = 60, width = 140) {
+    const moves = ways(b), wrong = s => b.goal.reduce((k, g, c) => k + (s[c] !== g), 0); let edge = [{ s: start, wrong: wrong(start) }]; if (!edge[0].wrong) return { moves: 0, way: [] };
+    const seen = new Set([start.join('')]);
     for (let d = 1; d <= limit && edge.length; d++) {
       const next = [];
-      for (const e of edge) for (const m of moves) {
-        if (m.ice && !e.free) continue;
-        const s = push(e.s, m.cells), free = e.free || anyDone(b, s), key = s.join('') + free; if (seen.has(key)) continue; seen.add(key); const w = wrong(s);
-        if (!w) { const way = [m.hit]; for (let u = e; u.up; u = u.up) way.unshift(u.hit); return { moves: d, way }; }
-        next.push({ s, up: e, hit: m.hit, wrong: w, free });
+      for (const e of edge) {
+        const done = b.shapes.map(m => isDone(e.s, m, b.goal)), warm = !b.ice.length || done.some(Boolean);
+        for (const m of moves) {
+          if (m.ice && !warm) continue;
+          const cells = m.cells.filter(c => !done[b.of[c]]); if (!cells.length) continue;
+          const s = push(e.s, cells), key = s.join(''); if (seen.has(key)) continue; seen.add(key); const w = wrong(s);
+          if (!w) { const way = [m.hit]; for (let u = e; u.up; u = u.up) way.unshift(u.hit); return { moves: d, way }; }
+          next.push({ s, up: e, hit: m.hit, wrong: w });
+        }
       }
       edge = next.sort((a, c) => a.wrong - c.wrong).slice(0, width);
     }
     return { moves: Infinity, way: null };
   }
-  return { FRUIT, read, push, isDone, ways, size, table, search };
+  return { FRUIT, read, push, isDone, path, ways, search };
 })();
 if (typeof module !== 'undefined') module.exports = Solver;

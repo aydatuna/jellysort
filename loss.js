@@ -1,5 +1,5 @@
 // Loses every order on purpose (careless pushes) and checks that "O ana dön" lands on a board that can still be finished in the moves left.
-// Also checks that finished moulds which stay closed never leave the rest unsolvable.
+// Also checks that finished moulds, which stay finished, never leave the rest unsolvable.
 const { chromium } = require('playwright-core'), OUT = process.env.OUT || '/tmp', part = +(process.argv[2] || 0);
 (async () => {
   const b = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome' }), errors = [], bad = [], slow = [];
@@ -15,14 +15,14 @@ const { chromium } = require('playwright-core'), OUT = process.env.OUT || '/tmp'
     });
     if (!lost) continue; losses++;
     await page.waitForFunction(() => document.getElementById('sheet').classList.contains('up')); await page.waitForTimeout(400); if (losses === 1) await page.screenshot({ path: `${OUT}/loss${part}.png` });
-    slow.push(await page.evaluate(() => { const t = performance.now(); delete game.board.table; game.movesFrom(game.board.start, 60); return Math.round(performance.now() - t); }));
+    slow.push(await page.evaluate(() => { const t = performance.now(); game.movesFrom(game.board.start, 60); return Math.round(performance.now() - t); }));
     await page.click('#b1'); await page.waitForFunction(() => !game.state.over, null, { timeout: 9000 }); await page.waitForTimeout(350); if (losses === 1) await page.screenshot({ path: `${OUT}/back${part}.png` });
-    const r = await page.evaluate(() => [game.movesFrom([...game.state.s].map(Number), 60, game.state.thawed), game.state.moves]); if (!(r[0] <= r[1])) bad.push([l + 1, ...r]);
-    // a careless player who closes moulds in any order must still be able to finish
+    const r = await page.evaluate(() => [game.movesFrom([...game.state.s].map(Number), 60), game.state.moves]); if (!(r[0] <= r[1])) bad.push([l + 1, ...r]);
+    // a careless player who finishes moulds in any order must still be able to finish the rest
     const stuck = await page.evaluate(() => {
-      const B = game.board, ways = Solver.ways(B), done = s => B.shapes.map(m => Solver.isDone(s, m, B.goal)); if (!B.alone.some(Boolean)) return 0; let n = 0;
-      for (let t = 0; t < 6; t++) { let s = B.start, warm = !B.ice.length; for (let i = 0; i < 60; i++) { const D = done(s), go = ways.filter(w => { const L = B.lines[w.hit[0]]; return (warm || !w.ice) && !(L.shapes.length === 1 && B.alone[L.shapes[0]] && D[L.shapes[0]]); }); if (!go.length) break; go.sort(() => Math.random() - .5); s = Solver.push(s, (go.find(w => done(Solver.push(s, w.cells)).filter(Boolean).length > D.filter(Boolean).length) || go[0]).cells); warm = warm || done(s).some(Boolean); }
-        const D = done(s), rest = { ...B, lines: B.lines.filter(L => !(L.shapes.length === 1 && B.alone[L.shapes[0]] && D[L.shapes[0]])) }; if (Solver.search(rest, s, 60, 400, warm).moves === Infinity) n++; }
+      const B = game.board, ways = Solver.ways(B), done = s => B.shapes.filter(m => Solver.isDone(s, m, B.goal)).length; let n = 0;
+      for (let t = 0; t < 6; t++) { let s = B.start; for (let i = 0; i < 60; i++) { const go = ways.filter(w => (!w.ice || done(s)) && Solver.path(B, s, w.cells).length); if (!go.length) break; go.sort(() => Math.random() - .5); const at = w => Solver.push(s, Solver.path(B, s, w.cells)); s = at(go.find(w => done(at(w)) > done(s)) || go[0]); }
+        if (Solver.search(B, s, 60, 400).moves === Infinity) n++; }
       return n; });
     if (stuck) bad.push([l + 1, 'stuck', stuck]);
   }

@@ -162,13 +162,13 @@ function build(L) {
   const b = Solver.read(L), far = (i, s) => Math.max(0, ...b.marks.map(m => s * m[i]));
   b.w = Math.max(...b.at.map(a => a[0])); b.h = Math.max(...b.at.map(a => a[1]));
   b.up = Math.max(.66, far(1, -1) + .29); b.down = Math.max(.66, far(1, 1) - b.h + .29); // room for arrows above and below
-  b.alone = b.shapes.map((_, i) => b.lines.every(l => !l.shapes.includes(i) || l.shapes.length === 1)); // shares no line with a neighbour
   return b;
 }
 const pos = c => ({ x: ox + board.at[c][0] * P, y: oy + board.at[c][1] * P });
 // d = 1 pushes from the first cell towards the last, d = -1 the other way
 const ordered = (l, d) => d === 1 ? board.lines[l].cells : [...board.lines[l].cells].reverse();
-const shut = l => { const m = board.lines[l].shapes; return m.length === 1 && locked[m[0]] && board.alone[m[0]]; }; // a finished mould that no neighbour needs stays closed
+const path = (l, d) => ordered(l, d).filter(c => !locked[board.of[c]]); // a finished mould stays finished: jellies jump over it
+const shut = l => board.lines[l].shapes.every(i => locked[i]);
 const frozen = l => board.lines[l].ice && !thawed;
 const open = (l, d) => { const L = board.lines[l]; return (!L.end || L.end === d) && !shut(l) && !frozen(l); }; // can a jelly go in here
 const beside = (l, d, far) => { const L = board.lines[l], p = pos(L.full[d === 1 ? 0 : L.full.length - 1]); return { x: p.x - L.dx * d * P * far, y: p.y - L.dy * d * P * far }; };
@@ -295,7 +295,7 @@ function step(p, now, dt) {
   }
   for (let i = 0; i < 2; i++) { const h = dt / 2; p.v += (-620 * p.sq - 17 * p.v) * h; p.sq += p.v * h; } // jelly wobble
   p.sq = clamp(p.sq, -.4, .4);
-  p.z += ((p === hand && !(p.q.length && p.q[0].cx === undefined) ? (press && press.grab ? 1.06 : clamp(70 / S, 1, 1.5)) : 1) - p.z) * Math.min(1, dt * 14);
+  p.z += ((p.q.length && p.q[0].hop && p.q[0].x0 !== undefined ? 1.3 : p === hand && !(p.q.length && p.q[0].cx === undefined) ? (press && press.grab ? 1.06 : clamp(70 / S, 1, 1.5)) : 1) - p.z) * Math.min(1, dt * 14);
   if (!p.sugar && p.coat > 0 && now >= p.dust) p.coat = Math.max(0, p.coat - dt * 5);
   p.fit += ((p === hand || p.home ? 1 : 0) - p.fit) * Math.min(1, dt * 13);
   p.vx = (p.x - ox) / dt; p.vy = (p.y - oy) / dt;
@@ -346,29 +346,31 @@ function check() { cells.forEach((p, c) => { p.home = home(c) && !p.sugar; }); l
 function bow(l, d, from, to) { const L = board.lines[l], m = mouth(l, d), top = L.dy && d === 1, side = m.x <= W / 2 + 1 ? -1 : 1;
   return { cx: clamp(m.x + (L.dy ? side * P * (top ? 1.9 : .5) : 0), P * .4, W - P * .4), cy: (from.y + to.y) / 2 }; }
 function refuse(l, d) { tone(150, 95, .1, .35); board.lines[l].v += d * 160; }
+// lifted over a finished mould that lies in between
+const vault = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > P * 1.4 ? { hop: true, dur: 250, cx: (a.x + b.x) / 2 + (a.x === b.x ? P * .34 : 0), cy: (a.y + b.y) / 2 - (a.x === b.x ? 0 : P * .5) } : {};
 function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by hand
   const L = board.lines[l]; if (over) return;
   if (!open(l, d)) { refuse(l, d); return; }
   const now = performance.now();
   if (now < busy) { if (queue.length < 2) queue.push([l, d, dropped]); return; }
-  const list = ordered(l, d), h = hand, N = list.length, o = cells[list[N - 1]], before = settled(), was = locked, lead = dropped ? 45 : PRESENT;
+  const list = path(l, d), h = hand, N = list.length, o = cells[list[N - 1]], before = settled(), was = locked, lead = dropped ? 45 : PRESENT;
   list.forEach((c, i) => unveil(cells[c], now + lead + 30 + i * 16)); // moving shakes the sugar off
   for (let i = N - 1; i > 0; i--) cells[list[i]] = cells[list[i - 1]];
   cells[list[0]] = h; hand = o;
-  hist.push({ l, d, thawed }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
-  board.shapes.forEach((m, i) => { if (was[i] && !locked[i]) { merge[i] = 0; at(now + lead, () => { stick(3); m.forEach(c => cells[c].v += 5); }); } });
+  hist.push({ l, d, list, thawed }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
   // 1. the held piece swings to the mouth of the line, then squeezes in
   const lined = d === 1 ? L.full : [...L.full].reverse(), m = mouth(l, d), wob = L.dx ? 1 : -1;
-  h.q = [{ t: now, dur: lead, x: m.x, y: m.y, ...(dropped ? {} : bow(l, d, h, m)), ease: easeIn }, { t: now + lead, dur: 120, ...pos(list[0]), ease: easeOut }];
+  h.q = [{ t: now, dur: lead, x: m.x, y: m.y, ...(dropped ? {} : bow(l, d, h, m)), ease: easeIn }, { t: now + lead, dur: 120, ...pos(list[0]), ease: easeOut, ...vault(m, pos(list[0])) }];
   at(now + lead, () => { sfx.squish(); buzz(8); h.v = -7 * wob; L.v += d * 260; });
   // 2. the push travels through the line as a wave
-  for (let i = 1; i < N; i++) { const p = cells[list[i]], t = now + lead + i * 16; p.q = [{ t, dur: 170, ...pos(list[i]), ease: back }]; at(t, () => p.v = -5.5 * wob); }
+  for (let i = 1; i < N; i++) { const p = cells[list[i]], t = now + lead + i * 16; p.q = [{ t, dur: 170, ...pos(list[i]), ease: back, ...vault(pos(list[i - 1]), pos(list[i])) }]; at(t, () => p.v = -5.5 * wob); }
   // 3. the far piece pops out and falls into the hand
   const e = mouth(l, -d), t = now + lead + N * 16, dish = { x: handX, y: handY };
-  o.q = [{ t, dur: 80, ...e, ease: easeOut }, { t: t + 80, dur: RETURN, ...dish, ...bow(l, -d, e, dish), ease: u => u * u * (3 - 2 * u) }];
+  const far = vault(pos(list[N - 1]), e), out = far.hop ? 190 : 80;
+  o.q = [{ t, dur: 80, ...e, ease: easeOut, ...far, ...(far.hop ? { dur: out } : {}) }, { t: t + out, dur: RETURN, ...dish, ...bow(l, -d, e, dish), ease: u => u * u * (3 - 2 * u) }];
   const fresh = settled() - before, n = L.full.filter(home).length, done = board.shapes.map((_, i) => i).filter(i => locked[i] && !was[i]);
   at(t, () => flapOut(l, -d)); at(t + 20, () => { sfx.pop(clamp(n, 0, 7)); o.v = 6; });
-  at(t + 80 + RETURN, () => { if (hand === o && !(press && press.grab)) { sfx.land(); o.v = 5; dishKick = 1; } });
+  at(t + out + RETURN, () => { if (hand === o && !(press && press.grab)) { sfx.land(); o.v = 5; dishKick = 1; } });
   if (fresh > 0 && !done.length) at(now + lead + 125, () => { stick(Math.min(3, fresh)); buzz(6); list.forEach(c => { if (home(c)) cells[c].v += 4 * wob; }); });
   done.forEach(i => board.shapes[i].forEach(c => unveil(cells[c], t + 60)));
   done.forEach((i, j) => { // finished mould: pieces melt into one
@@ -380,12 +382,12 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   if (!over && hist.length >= limit) lose(t + 520);
 }
 function unpush(fast) { // exact reverse of the last push
-  const { l, d, thawed: was0 } = hist.pop(), list = ordered(l, d), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
+  const { l, d, list, thawed: was0 } = hist.pop(), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
   hand = cells[list[0]]; for (let i = 0; i < N - 1; i++) cells[list[i]] = cells[list[i + 1]]; cells[list[N - 1]] = o;
   thawed = was0; const was = locked; check(); locked.forEach((k, i) => { if (k !== was[i]) merge[i] = k ? now : 0; });
   const e = mouth(l, -d), m = mouth(l, d);
-  o.q = [{ t: now, dur, ...e, ...bow(l, -d, o, e), ease: easeIn }, { t: now + dur, dur: 90, ...pos(list[N - 1]), ease: easeOut }];
-  for (let i = 0; i < N - 1; i++) cells[list[i]].q = [{ t: now + dur, dur: 120, ...pos(list[i]), ease: easeOut }];
+  o.q = [{ t: now, dur, ...e, ...bow(l, -d, o, e), ease: easeIn }, { t: now + dur, dur: 90, ...pos(list[N - 1]), ease: easeOut, ...vault(e, pos(list[N - 1])) }];
+  for (let i = 0; i < N - 1; i++) cells[list[i]].q = [{ t: now + dur, dur: 120, ...pos(list[i]), ease: easeOut, ...vault(pos(list[i + 1]), pos(list[i])) }];
   hand.q = [{ t: now + dur, dur: 70, ...m, ease: easeOut }, { t: now + dur + 70, dur: 170, ...dish, ...bow(l, d, m, dish), ease: easeOut }];
   flapOut(l, -d); sfx.back(); busy = now + dur + 60; hud();
 }
@@ -407,17 +409,13 @@ function lose(t) {
   const run = won.has(lvl) ? 0 : streak; if (!won.has(lvl)) { streak = 0; tried.add(lvl); save(); }
   over = true; queue = []; hud();
   at(t, () => { // replay the moves and find the last board that could still be finished in time
-    const seen = [board.start]; for (const { l, d } of hist) seen.push(Solver.push(seen[seen.length - 1], ordered(l, d)));
-    let i = 0; for (let far = hist.length; far - i > 1;) { const mid = (i + far) >> 1; if (movesFrom(seen[mid], limit - mid, hist[mid].thawed) <= limit - mid) i = mid; else far = mid; }
+    const seen = [board.start]; for (const { list } of hist) seen.push(Solver.push(seen[seen.length - 1], list));
+    let i = 0; for (let far = hist.length; far - i > 1;) { const mid = (i + far) >> 1; if (movesFrom(seen[mid], limit - mid) <= limit - mid) i = mid; else far = mid; }
     const left = locked.filter(k => !k).length, near = left === 1 || cells.length - settled() <= 2;
     mood('sad'); at(performance.now() + 1300, () => over && mood('calm')); sfx.lose();
     sheet('lost', near ? 'Çok az kalmıştı!' : 'Bu sefer yetişmedi', (left === 1 ? 'Hamlen bitti, geriye tek kalıp kaldı.' : 'Hamlen bitti.') + ' Yetişebildiğin son ana dön, 2 hamle de bizden.', 'O ana dön', () => rewind(i, hist[i]), 'Baştan başla', () => start(lvl), run > 2 ? `${run} siparişlik güzel bir seriydi.` : ''); });
 }
-// how far a board is from finished: exact on small boards, a good short way on full ones
-function movesFrom(s, most, thawed) {
-  if (Solver.size(board) > 1e5) return Solver.search(board, s, most, 140, thawed).moves;
-  return (board.table = board.table || Solver.table(board)).get(s, thawed);
-}
+const movesFrom = (s, most) => Solver.search(board, s, most, 160).moves; // how far a board is from finished, by a good short way
 function rewind(i, bad) {
   $('sheet').classList.remove('up'); limit += 2; let t = performance.now() + 250;
   const n = hist.length - i;
@@ -618,7 +616,6 @@ function well(g, m) { // one empty mould
   g.save(); g.clip(); g.translate(0, P * .07); g.fillStyle = mix(base, '#ffffff', .42); outline(g, m, P * .482, P * .2); g.fill(); g.restore();
   for (const c of m) { const p = pos(c); g.save(); g.translate(p.x, p.y + P * .06); shape(g, board.goal[c], P * .19); g.fillStyle = base; g.fill('evenodd'); g.restore(); }
 }
-const peek = i => press && press.grab && press.l >= 0 && board.lines[press.l].shapes.includes(i); // a finished mould comes apart while a jelly is held at its line
 function arrows(now) {
   board.lines.forEach((L, l) => {
     for (const d of [1, -1]) {
@@ -642,9 +639,13 @@ function ghost(now) {
 // the row or column under the carried jelly lights up from end to end
 function lane() {
   if (!press || !press.grab || press.l < 0) return;
-  const L = board.lines[press.l], a = pos(L.full[0]), b = pos(L.full[L.full.length - 1]), e = P * .53, u = L.dx * P * .62, v = L.dy * P * .62;
-  g.beginPath(); g.roundRect(a.x - e - u, a.y - e - v, b.x - a.x + 2 * (e + u), b.y - a.y + 2 * (e + v), P * .34);
-  g.fillStyle = 'rgba(255,255,255,.38)'; g.fill(); g.lineWidth = P * .06; g.strokeStyle = '#ffd23e'; g.stroke();
+  const L = board.lines[press.l], e = P * .53, u = L.dx * P * .62, v = L.dy * P * .62, cells = path(press.l, 1), first = L.full[0], last = L.full[L.full.length - 1];
+  for (let i = 0; i < cells.length;) { // a finished mould in the way stays dark: the jellies will jump over it
+    let j = i; const near = (p, q) => Math.abs(pos(p).x - pos(q).x) + Math.abs(pos(p).y - pos(q).y) < P * 1.1; while (j + 1 < cells.length && near(cells[j], cells[j + 1])) j++;
+    const a = pos(cells[i]), b = pos(cells[j]), s = cells[i] === first ? 1 : 0, t = cells[j] === last ? 1 : 0; i = j + 1;
+    g.beginPath(); g.roundRect(a.x - e - u * s, a.y - e - v * s, b.x - a.x + 2 * e + u * (s + t), b.y - a.y + 2 * e + v * (s + t), P * .34);
+    g.fillStyle = 'rgba(255,255,255,.38)'; g.fill(); g.lineWidth = P * .06; g.strokeStyle = '#ffd23e'; g.stroke();
+  }
 }
 // the held jelly rides just above the finger and leans into the mouth of the line it would enter
 function carry(dt) {
@@ -661,7 +662,7 @@ function aim() { // nearest entry to the point between the finger and the jelly,
   if (closed) best = null; if (closed && closed !== f.closed) flapShut(closed); f.closed = closed;
   const cold = f.moved && !best && coldAt(x, y, P * .75); if (cold && !f.cold) shiver(); f.cold = cold;
   const [l, d] = best || [-1, 0]; if (l === f.l && d === f.d) return;
-  f.l = l; f.d = d; if (l >= 0) { sfx.touch(); buzz(5); for (const i of board.lines[l].shapes) if (locked[i]) { stick(2); board.shapes[i].forEach(c => cells[c].v += 4); } }
+  f.l = l; f.d = d; if (l >= 0) { sfx.touch(); buzz(5); }
 }
 function frame(now) {
   const dt = clamp((now - (frame.t || now - 16)) / 1000, .001, .034); frame.t = now;
@@ -678,20 +679,20 @@ function frame(now) {
   const flying = [], shift = cells.map(() => ({ x: 0, y: 0 }));
   board.lines.forEach((L, l) => { // a touched line leans the way it will move
     const on = press && press.l === l && !over; L.v += (((on ? press.d * (press.grab ? P * .11 : 5) : 0) - L.x) * 520 - L.v * 24) * dt; L.x += L.v * dt;
-    const last = on ? ordered(l, press.d)[L.cells.length - 1] : -1;
+    const last = on ? path(l, press.d).pop() : -1;
     for (const c of L.cells) { const f = c === last ? (press.grab ? 2.5 : 1.9) : 1; shift[c].x += L.dx * L.x * f; shift[c].y += L.dy * L.x * f; }
   });
   cells.forEach(p => step(p, now, dt));
-  const mould = c => board.shapes.findIndex(m => m.includes(c));
+  const mould = c => board.of[c];
   for (const L of board.lines) for (let i = 1; i < L.full.length; i++) { // neighbours that are home in the same mould stick together
-    const c0 = L.full[i - 1], c1 = L.full[i], m = mould(c0); if (m !== mould(c1) || (merge[m] && !peek(m)) || cells[c0].fit < .75 || cells[c1].fit < .75) continue; const a = cells[c0], b = cells[c1], x = b.x - a.x, y = b.y - a.y;
+    const c0 = L.full[i - 1], c1 = L.full[i], m = mould(c0); if (m !== mould(c1) || merge[m] || cells[c0].fit < .75 || cells[c1].fit < .75) continue; const a = cells[c0], b = cells[c1], x = b.x - a.x, y = b.y - a.y;
     if (a.k !== b.k || Math.abs(x * L.dy + y * L.dx) > 3 || Math.abs(x + y) > P * 1.12) continue;
     g.fillStyle = COLOURS[a.k][1]; const X = a.x + shift[c0].x, Y = a.y + shift[c0].y, U = b.x + shift[c1].x, V = b.y + shift[c1].y; g.beginPath();
     if (L.dx) { g.moveTo(X, Y - S * .27); g.lineTo(U, V - S * .27); g.lineTo(U, V + S * .33); g.lineTo(X, Y + S * .33); } else { g.moveTo(X - S * .3, Y); g.lineTo(X + S * .3, Y); g.lineTo(U + S * .3, V); g.lineTo(U - S * .3, V); }
     g.fill();
   }
   board.shapes.forEach((own, i) => {
-    if (!merge[i] || peek(i)) return own.forEach(c => { const p = cells[c]; p.q.length && p.q[0].cx !== undefined && p.q[0].x0 !== undefined ? flying.push(p) : draw(p, shift[c].x, shift[c].y); });
+    if (!merge[i]) return own.forEach(c => { const p = cells[c]; p.q.length && p.q[0].cx !== undefined && p.q[0].x0 !== undefined ? flying.push(p) : draw(p, shift[c].x, shift[c].y); });
     const u = (now - merge[i]) / 1000, w = Math.exp(-7 * u) * Math.sin(u * 24) * (CALM ? 0 : .13), s = melted(i, board.goal[own[0]]);
     g.save(); g.translate(s.x, s.y); g.scale(1 + w * .6, 1 - w); g.drawImage(s.o, -s.w / 2, -s.h / 2, s.w, s.h);
     if (u < .6 && !CALM) { // a band of light runs over the new jelly

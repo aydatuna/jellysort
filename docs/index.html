@@ -92,7 +92,7 @@ button:focus-visible{outline:3px solid #ffd23e;outline-offset:2px}
 // Reads an order and finds short ways to finish it.
 // An order is drawn as a map: one letter per cell, the letter says which fruit that cell wants (s strawberry, l lemon, b blueberry, p pear, g grapes),
 // '.' is empty, '/' starts the next row, '|' starts the next row after a gap. Touching cells with the same letter are one mould.
-// `jelly` has the same shape and says what lies there at the start; a capital letter is frozen: no line through it moves until any mould has been finished once.
+// `jelly` has the same shape and says what lies there at the start; a capital letter is frozen: no line through it moves until the first mould is finished.
 // `sugar` also has the same shape: an x marks a jelly covered in powdered sugar, whose fruit stays hidden until it is moved. It changes nothing for the solver.
 // Every run of two or more touching cells in a row or column is a line: r0, r1.. and c0, c1.. (a second run in the same row is r0b, then r0c).
 // `lines` changes them: '-c1' takes one away, 'r0>' can only be pushed forwards, 'r0<' only backwards.
@@ -124,45 +124,36 @@ const Solver = (() => {
     });
     const left = Math.min(...b.at.map(a => a[0])); b.at.forEach(a => { a[0] = Math.round((a[0] - left) * 100) / 100; a[1] = Math.round(a[1] * 100) / 100; });
     b.lines.forEach(l => { l.cells = l.full; l.ice = l.full.some(c => b.ice.includes(c)); l.shapes = b.shapes.flatMap((m, i) => l.full.some(c => m.includes(c)) ? [i] : []); });
+    b.of = b.goal.map((_, c) => b.shapes.findIndex(m => m.includes(c)));
     b.start.push(FRUIT.indexOf(L.hand)); b.marks = marks; return b;
   }
   // The last entry of a board is the piece in the hand. Pushing a line moves every piece one cell on and drops the far one into the hand.
   const push = (s, cells) => { const a = s.slice(); let h = s[s.length - 1]; for (const c of cells) { const t = a[c]; a[c] = h; h = t; } a[a.length - 1] = h; return a; };
   const isDone = (s, shape, goal) => shape.every(c => s[c] === goal[c]);
+  // A finished mould is finished for good: whatever is pushed through its line jumps over it.
+  const path = (b, s, cells) => cells.filter(c => !isDone(s, b.shapes[b.of[c]], b.goal));
   const ways = b => b.lines.flatMap((l, i) => [1, -1].filter(d => !l.end || l.end === d).map(d => ({ hit: [i, d], ice: l.ice, cells: d === 1 ? l.cells : [...l.cells].reverse() })));
-  const anyDone = (b, s) => b.shapes.some(m => isDone(s, m, b.goal));
-  // how many different boards there are: decides between the exact answer and the quick one
-  const size = b => { const n = {}; let k = 1, i = 0; for (const c of b.start) { n[c] = (n[c] || 0) + 1; k *= ++i / n[c]; } return k; };
-  // Fewest moves from every board without ice, walking backwards from the finished one. While the ice holds, look forward to every way of breaking it.
-  function table(b) {
-    const n = b.start.length, C = 5, spare = b.start.slice(); b.goal.forEach(g => spare.splice(spare.indexOf(g), 1));
-    const code = s => { let k = 0; for (let i = 0; i < n; i++) k = k * C + s[i]; return k; }, end = [...b.goal, spare[0]], dist = new Map([[code(end), 0]]), back = ways(b).map(w => [...w.cells].reverse());
-    let edge = [end]; for (let d = 1; edge.length; d++) { const next = []; for (const s of edge) for (const m of back) { const a = push(s, m), k = code(a); if (!dist.has(k)) { dist.set(k, d); next.push(a); } } edge = next; }
-    const free = s => { const d = dist.get(code(s)); return d === undefined ? Infinity : d; }, go = ways(b).filter(w => !w.ice);
-    return { get: (s, melted) => {
-      if (!b.ice.length || melted || anyDone(b, s)) return free(s);
-      let best = Infinity, edge = [s]; const seen = new Set([code(s)]);
-      for (let d = 1; edge.length && d < best; d++) { const next = []; for (const e of edge) for (const w of go) { const a = push(e, w.cells), k = code(a); if (seen.has(k)) continue; seen.add(k); if (anyDone(b, a)) best = Math.min(best, d + free(a)); else next.push(a); } edge = next; }
-      return best;
-    } };
-  }
-  // Too many boards to list: keep only the most promising ones at every step. What it finds can always be played, it may just not be the very shortest.
-  function search(b, start, limit = 60, width = 140, melted = false) {
-    const moves = ways(b), wrong = s => b.goal.reduce((k, g, c) => k + (s[c] !== g), 0); let edge = [{ s: start, wrong: wrong(start), free: !b.ice.length || melted || anyDone(b, start) }]; if (!edge[0].wrong) return { moves: 0, way: [] };
-    const seen = new Set([start.join('') + edge[0].free]);
+  // Looks for a short way to finish the order, keeping only the most promising boards at every step. What it finds can always be played.
+  function search(b, start, limit = 60, width = 140) {
+    const moves = ways(b), wrong = s => b.goal.reduce((k, g, c) => k + (s[c] !== g), 0); let edge = [{ s: start, wrong: wrong(start) }]; if (!edge[0].wrong) return { moves: 0, way: [] };
+    const seen = new Set([start.join('')]);
     for (let d = 1; d <= limit && edge.length; d++) {
       const next = [];
-      for (const e of edge) for (const m of moves) {
-        if (m.ice && !e.free) continue;
-        const s = push(e.s, m.cells), free = e.free || anyDone(b, s), key = s.join('') + free; if (seen.has(key)) continue; seen.add(key); const w = wrong(s);
-        if (!w) { const way = [m.hit]; for (let u = e; u.up; u = u.up) way.unshift(u.hit); return { moves: d, way }; }
-        next.push({ s, up: e, hit: m.hit, wrong: w, free });
+      for (const e of edge) {
+        const done = b.shapes.map(m => isDone(e.s, m, b.goal)), warm = !b.ice.length || done.some(Boolean);
+        for (const m of moves) {
+          if (m.ice && !warm) continue;
+          const cells = m.cells.filter(c => !done[b.of[c]]); if (!cells.length) continue;
+          const s = push(e.s, cells), key = s.join(''); if (seen.has(key)) continue; seen.add(key); const w = wrong(s);
+          if (!w) { const way = [m.hit]; for (let u = e; u.up; u = u.up) way.unshift(u.hit); return { moves: d, way }; }
+          next.push({ s, up: e, hit: m.hit, wrong: w });
+        }
       }
       edge = next.sort((a, c) => a.wrong - c.wrong).slice(0, width);
     }
     return { moves: Infinity, way: null };
   }
-  return { FRUIT, read, push, isDone, ways, size, table, search };
+  return { FRUIT, read, push, isDone, path, ways, search };
 })();
 if (typeof module !== 'undefined') module.exports = Solver;
 
@@ -170,8 +161,10 @@ if (typeof module !== 'undefined') module.exports = Solver;
 <script>
 // The 50 orders, ten per customer. How to read the maps is explained at the top of solver.js.
 // best: fewest moves known. moves: best plus room to think and to put a mistake right (none = no limit).
+// A finished mould stays finished; jellies jump over it.
 // Pace: 1-5 calm, 6 a full tray, 7 moulds that touch and share their rows, 11 flaps, 16 a fruit that fits nowhere and stays in the hand,
-// 21 ice (a frozen jelly that lets go when the first mould is finished); 31 powdered sugar (the fruit shows once the jelly moves); look-ahead peaks at 20, 30, 40 and 50, and a lighter order after every hard one.
+// 21 ice (a frozen jelly that lets go when the first mould is finished), 31 powdered sugar (the fruit shows once the jelly moves), 33 ice with flaps,
+// 41-50 everything mixed. Peaks at 20, 30, 40 and 50, and a lighter order after every hard one.
 const LEVELS = [
   // ---- customer 1
   { map: 'sss', jelly: 'ssl', hand: 's', best: 1, tag: 'Kolay', tip: 'Bir jöle lütfen! Elindekini oka sürükle.' },
@@ -181,53 +174,53 @@ const LEVELS = [
   { map: 'slb/slb/slb', jelly: 'bsl/lsl/lsb', hand: 'b', lines: '-r0 -r1 -r2', best: 8, moves: 13, tag: 'Kolay', tip: 'Acelen varsa oka dokunman da yeter.' },
   { map: 'sss|lll|bbb|ppp', jelly: 'bll|psp|blb|pss', hand: 's', best: 10, moves: 15, tag: 'Kolay', tip: 'Bugün kalabalığız! Acele etme.' },
   { map: 'lll/ppp', jelly: 'ppp/lll', hand: 'l', best: 3, moves: 8, tag: 'Kolay', tip: 'Komşu kalıplar aynı sıraları paylaşır.' },
-  { map: 'ssl/ssl/bbb', jelly: 'bbs/bbs/ssl', hand: 'l', best: 5, moves: 10, tag: 'Orta', tip: 'Bazen biten kalıbı biraz bozmak gerekir.' },
+  { map: 'ssl/ssl/bbb', jelly: 'bbs/bbs/ssl', hand: 'l', best: 5, moves: 10, tag: 'Kolay', tip: 'Biten kalıp bozulmaz, jöleler üstünden atlar.' },
   { map: 'bbbl/blll', jelly: 'lllb/lbbb', hand: 'l', best: 4, moves: 9, tag: 'Kolay' },
-  { map: 'ss.pp/sbbbp/.bbb.', jelly: 'bp.sb/bpbsb/.pbs.', hand: 'p', lines: '-r0 -r0b -r2', best: 9, moves: 14, tag: 'Zor' },
+  { map: 'ss.pp/sbbbp/.bbb.', jelly: 'bp.sb/bpbsb/.pbs.', hand: 'p', lines: '-r0 -r0b -r2', best: 8, moves: 13, tag: 'Kolay' },
   // ---- customer 2
   { map: 'sss|lll', jelly: 'ssl|sll', hand: 's', lines: 'r0> r1<', best: 2, moves: 7, tag: 'Kolay', tip: 'Kapaktan jöle çıkar ama giremez.' },
-  { map: 'bbb/.l./ppp', jelly: 'ppp/.b./blb', hand: 'l', lines: 'r2> c1>', best: 7, moves: 12, tag: 'Kolay' },
-  { map: 'sss/lll|ppp|ggg/bbb', jelly: 'llg/ggp|blb|lss/spp', hand: 'b', lines: "r1< c0< -c2 -c1''", best: 14, moves: 19, tag: 'Orta' },
+  { map: 'bbb/.l./ppp', jelly: 'ppp/.b./blb', hand: 'l', lines: 'r2> c1>', best: 6, moves: 11, tag: 'Kolay' },
+  { map: 'sss/lll|ppp|ggg/bbb', jelly: 'llg/ggp|blb|lss/spp', hand: 'b', lines: "r1< c0< -c2 -c1''", best: 14, moves: 20, tag: 'Orta' },
   { map: 'lll/l.l/ppp/.p.', jelly: 'plp/p.p/lll/.p.', hand: 'l', lines: 'r2< c0<', best: 5, moves: 10, tag: 'Kolay' },
-  { map: 'ppp/sss/ggg/lll', jelly: 'glg/lgp/lsp/sps', hand: 'l', lines: 'r1> r3> c0<', best: 9, moves: 14, tag: 'Orta' },
+  { map: 'ppp/sss/ggg/lll', jelly: 'glg/lgp/lsp/sps', hand: 'l', lines: 'r1> r3> c0<', best: 8, moves: 13, tag: 'Kolay' },
   { map: 'lllb/lbbb', jelly: 'bbbl/blll', hand: 'g', best: 5, moves: 10, tag: 'Kolay', tip: 'Bir meyve fazla geldi. O, elinde kalsın.' },
-  { map: 'p.s/pps/p.s/lll', jelly: 'l.l/plp/p.p/sss', hand: 'p', best: 7, moves: 12, tag: 'Orta' },
-  { map: 'ssl/ssl|ppp|ggg|bbb', jelly: 'ggs/gls|blb|bpb|psp', hand: 's', lines: 'r1< -c0 c2> r4>', best: 13, moves: 20, tag: 'Zor' },
+  { map: 'p.s/pps/p.s/lll', jelly: 'l.l/plp/p.p/sss', hand: 'p', best: 7, moves: 12, tag: 'Kolay' },
+  { map: 'ssl/ssl|ppp|ggg|bbb', jelly: 'ggs/gls|blb|bpb|psp', hand: 's', lines: 'r1< -c0 c2> r4>', best: 13, moves: 19, tag: 'Orta' },
   { map: 'bbb/b.b/lll/.l.', jelly: 'lbl/l.l/blb/.b.', hand: 'b', lines: 'r0< r2< c0< c2>', best: 5, moves: 10, tag: 'Kolay' },
-  { map: '.s./sss/bll/bll', jelly: '.l./lll/sbs/sgs', hand: 'b', lines: '-c2', best: 8, moves: 15, tag: 'Zor' },
+  { map: 'sssb/sbbb/pppp', jelly: 'bbpp/ssss/bbpp', hand: 'b', best: 6, moves: 11, tag: 'Orta' },
   // ---- customer 3
-  { map: 'sll/ssl/bbb', jelly: 'lss/bbb/sSl', hand: 'l', best: 5, moves: 10, tag: 'Kolay', tip: 'Donan jöle, ilk kalıp bitince çözülür.' },
-  { map: 'ssl/bsl/bbl', jelly: 'bls/lbs/lSb', hand: 's', best: 6, moves: 11, tag: 'Orta' },
-  { map: 'ssbb/slgb/ssbb', jelly: 'bgls/bbss/bbss', hand: 'b', lines: 'c0>', best: 8, moves: 13, tag: 'Orta' },
-  { map: 'sss/.l./lll/.l./bbb', jelly: 'lbl/.b./sss/.b./lll', hand: 'l', lines: 'r4>', best: 9, moves: 14, tag: 'Kolay' },
-  { map: 'ppg/psg/ssg/ssg', jelly: 'gps/sPg/gps/spg', hand: 's', best: 7, moves: 14, tag: 'Zor' },
-  { map: 'gg.bb/ggsbb/gg.bb', jelly: 'bg.sg/bbgbg/bg.sg', hand: 'b', lines: '-r0 -r2b c4>', best: 8, moves: 13, tag: 'Orta' },
-  { map: 'pppp/pllp/pllp/pppp', jelly: 'plpl/lppp/pppp/lppl', hand: 'p', lines: 'r0<', best: 6, moves: 11, tag: 'Orta' },
-  { map: '..s../.sss./bbbbb', jelly: '..b../.bbb./sssss', hand: 'b', lines: 'r2> c2<', best: 6, moves: 11, tag: 'Kolay' },
-  { map: 'ssp/spp/bbb|lll|ggg', jelly: 'pgs/pbs/glg|pbs|lbl', hand: 's', best: 12, moves: 17, tag: 'Orta' },
-  { map: 'ssss/sllb/sllb/bbbb', jelly: 'bbss/bsbs/lsbl/sllb', hand: 's', lines: '-r1', best: 7, moves: 14, tag: 'Zor' },
+  { map: 'sss/lll/bbb', jelly: 'bsb/Sbs/lsl', hand: 'l', best: 5, moves: 10, tag: 'Kolay', tip: 'Donan jöle, ilk kalıp bitince çözülür.' },
+  { map: 'sll/ssl/bbb', jelly: 'lss/bbb/llS', hand: 'b', best: 7, moves: 12, tag: 'Kolay' },
+  { map: 'ssbb/slgb/ssbb', jelly: 'bbgs/sbss/bbls', hand: 'g', best: 7, moves: 12, tag: 'Kolay' },
+  { map: 'sss/.l./lll/.l./bbb', jelly: 'lls/.b./sbs/.b./sll', hand: 'l', best: 7, moves: 12, tag: 'Kolay' },
+  { map: 'ssll/s..l/bbbb', jelly: 'sbbs/l..B/slls', hand: 'b', best: 8, moves: 13, tag: 'Orta' },
+  { map: 'gg.bb/ggsbb/gg.bb', jelly: 'bb.gg/gbggs/bb.gg', hand: 'b', lines: '-r2b -r0', best: 8, moves: 13, tag: 'Kolay' },
+  { map: 'llll/s..b/ssbb', jelly: 'blls/b..s/lbsl', hand: 'l', lines: 'r2<', best: 7, moves: 12, tag: 'Kolay' },
+  { map: '..s../.sss./bbbbb', jelly: '..b../.bbb./sssss', hand: 'b', lines: 'r1> c1>', best: 6, moves: 11, tag: 'Kolay' },
+  { map: 'ssp/spp/bbb|lll', jelly: 'lbl/ppp/sss|blb', hand: 'l', lines: 'r0<', best: 8, moves: 13, tag: 'Kolay' },
+  { map: 'ssss/sllb/sllb/bbbb', jelly: 'llbb/lssb/lssb/slbs', hand: 'b', best: 8, moves: 13, tag: 'Orta' },
   // ---- customer 4
-  { map: '.l./llg/lgg/.g.', jelly: '.l./ggg/lll/.g.', sugar: '.-./-x-/---/.-.', hand: 'l', lines: '-r1 r2< c0>', best: 6, moves: 13, tag: 'Kolay', tip: 'Pudra şekerinin altında ne var? İt de görelim!' },
-  { map: 'ssgg/ssgg|llll|pppp', jelly: 'glsp/lgps|ggpp|llss', sugar: '----/----|-xx-|----', hand: 'p', lines: '-c0 -c3 r2>', best: 14, moves: 23, tag: 'Orta' },
-  { map: 'ppb/pbb/ggg', jelly: 'ggg/Bpb/pbp', hand: 'b', lines: 'c1>', best: 7, moves: 12, tag: 'Zor' },
-  { map: 'pp.ss/ppgss/..g..', jelly: 'ps.gp/sspgg/..p..', sugar: '-x.x-/-----/..-..', hand: 's', lines: 'r1< c0< c2< c3> c4> -r0 -r0b', best: 7, moves: 13, tag: 'Kolay' },
-  { map: 'llb/lbb|sss|ppp/ggg', jelly: 'sps/bgg|lbl|ggb/psp', sugar: '---/---|xxx|---/---', hand: 'l', lines: "-r1 c0> c1> c2> c0''> c1''> c2''>", best: 14, moves: 23, tag: 'Zor' },
-  { map: 'sss/s.s/lll/l.l', jelly: 'lll/l.l/sbs/s.s', sugar: '-x-/-.-/-x-/-.-', hand: 's', lines: 'r2> c0< c2<', best: 8, moves: 15, tag: 'Orta' },
-  { map: 'ssb/lsb/lbb', jelly: 'blS/sbs/bls', hand: 'b', lines: 'r0< -r1 c2>', best: 7, moves: 12, tag: 'Zor' },
-  { map: 'gss/ggs/bbb|pppp|llll', jelly: 'ppp/sbl/glg|slsl|pbbp', sugar: 'x-x/---/---|x--x|----', hand: 'g', lines: 'r1> r2>', best: 15, moves: 24, tag: 'Orta' },
-  { map: 'ppp/lpl/lpl/lll', jelly: 'lll/plp/lll/ppp', sugar: 'x-x/---/---/x-x', hand: 'p', lines: 'c0> -c1 c2<', best: 6, moves: 13, tag: 'Orta' },
-  { map: 'sssl/b.sl/b.ll/bbbl', jelly: 'bbbs/l.ls/s.bp/lllb', sugar: 'x---/x.--/x.--/x---', hand: 's', lines: 'r1> r2>', best: 9, moves: 18, tag: 'Zor' },
+  { map: '.l./llg/lgg/.g.', jelly: '.g./ggl/gll/.l.', sugar: '.-./-x-/---/.-.', hand: 'g', lines: 'c1>', best: 5, moves: 11, tag: 'Kolay', tip: 'Pudra şekerinin altında ne var? İt de görelim!' },
+  { map: 'ssgg/ssgg|llll', jelly: 'lssl/gssg|gllg', sugar: 'x---/x---|----', hand: 's', lines: 'r0< r1<', best: 7, moves: 14, tag: 'Kolay' },
+  { map: 'ppb/pbb/ggg', jelly: 'bpg/pgP/gpb', hand: 'b', lines: 'r0>', best: 5, moves: 10, tag: 'Orta' },
+  { map: '.gg/pgg/ppl/.ll', jelly: '.lp/ggp/ggp/.lp', sugar: '.--/---/--x/.-x', hand: 'l', lines: 'c2> r1> -c0', best: 5, moves: 12, tag: 'Kolay' },
+  { map: 'llb/lbb|sss|ppp', jelly: 'bpb/plp|sls|blb', sugar: '---/---|---|xxx', hand: 's', lines: 'r2<', best: 8, moves: 14, tag: 'Orta' },
+  { map: 'sss/s.s/lll/l.l', jelly: 'sll/l.s/lbs/l.s', sugar: '-x-/-.-/-x-/-.-', hand: 's', lines: 'r0< r2>', best: 6, moves: 13, tag: 'Kolay' },
+  { map: 'ppps/p..s/ggss', jelly: 'gssp/p..p/gSsp', hand: 'p', lines: 'c3< c0<', best: 7, moves: 12, tag: 'Zor' },
+  { map: 'gss/ggs/bbb|pppp', jelly: 'bgb/bpb/gpg|spps', sugar: '---/---/x-x|x--x', hand: 's', best: 9, moves: 16, tag: 'Orta' },
+  { map: 'ppp/lpp/lll', jelly: 'lsl/plp/ppp', sugar: '--x/-x-/x--', hand: 'l', lines: 'r0> r1<', best: 5, moves: 12, tag: 'Kolay' },
+  { map: 'sssl/b.sl/b.ll/bbbl', jelly: 'bslb/l.ls/l.ls/bslb', sugar: '--x-/x.--/x.--/--x-', hand: 'b', lines: 'c2> r0<', best: 8, moves: 15, tag: 'Çok zor' },
   // ---- customer 5
-  { map: 'ss.ll/ssbll', jelly: 'bs.sB/lslsl', hand: 'l', lines: '-r0b -c0', best: 7, moves: 12, tag: 'Orta' },
-  { map: 'pgg/ppg/lll|sss|bbb', jelly: 'bpb/gls/sbg|lpl|spg', hand: 'p', lines: 'r1< r3< r4>', best: 13, moves: 20, tag: 'Zor' },
-  { map: 'ppp/g.l/g.l/ggl', jelly: 'gpg/p.l/l.p/gPg', hand: 'l', lines: 'c2>', best: 9, moves: 16, tag: 'Çok zor' },
-  { map: 'g.g/gsg/sss', jelly: 's.s/sps/ggg', hand: 'g', lines: 'r1< r2> c0< -c1', best: 6, moves: 11, tag: 'Orta' },
-  { map: 'ggs/g.s/gss|bbb/lll', jelly: 'lbb/l.g/llb|gsg/sgs', hand: 's', lines: "r0> r2> c0< c2< r4< -c0' c1'> -c2'", best: 14, moves: 21, tag: 'Zor' },
-  { map: 'ssl/s.l/bbb', jelly: 'blb/b.s/sls', hand: 'b', lines: 'r0> r2>', best: 7, moves: 12, tag: 'Zor' },
-  { map: 'pppp/lssb/lssb', jelly: 'sppb/pbsS/lppl', hand: 's', lines: '-c1 -c3', best: 8, moves: 15, tag: 'Çok zor' },
-  { map: 'llss/lbbs/llss|pppp|gggg', jelly: 'sbbg/sppg/sppg|gsgs|llll', hand: 'l', lines: 'c0< c3< r4>', best: 16, moves: 23, tag: 'Zor' },
-  { map: 'll/pp/bb', jelly: 'pb/lb/lp', hand: 'l', lines: 'r1> -r2 c1<', best: 5, moves: 10, tag: 'Orta' },
-  { map: '.s./lll/lgl/ggg/bbb', jelly: '.b./Gbg/lll/gbg/sls', hand: 'l', lines: 'r2< c2> -c0', best: 10, moves: 17, tag: 'Çok zor', tip: 'Son sipariş! Sana güveniyorum.' },
+  { map: 'ssl/s.l/bbl/bbl', jelly: 'blb/b.b/lsl/Sls', hand: 'l', lines: 'r0>', best: 7, moves: 12, tag: 'Kolay' },
+  { map: 'pgg/ppg/lll|sss', jelly: 'lsl/glg/pgp|sps', sugar: 'x-x/-x-/---|---', hand: 'g', lines: 'r3< r0<', best: 8, moves: 15, tag: 'Orta' },
+  { map: 'ppp/g.l/g.l/ggl', jelly: 'glG/l.p/l.p/gpg', hand: 'g', lines: 'r0< c2<', best: 8, moves: 13, tag: 'Zor' },
+  { map: 'sss/l.b/llb', jelly: 'blp/l.l/sss', hand: 'b', lines: 'c2<', best: 6, moves: 11, tag: 'Kolay' },
+  { map: 'ssb/s.b/sbb|lll/ppp', jelly: 'lbb/l.b/plp|pps/sbs', sugar: '---/-.-/xxx|---/---', hand: 's', lines: 'c0<', best: 10, moves: 16, tag: 'Zor' },
+  { map: 'ssl/s.l/bbb', jelly: 'bbb/g.s/lsl', hand: 's', lines: 'c2< c0<', best: 6, moves: 11, tag: 'Orta' },
+  { map: 'ppll/pbbl/ssbl/ssss', jelly: 'plss/sbpb/lPls/ssbp', hand: 'l', best: 8, moves: 13, tag: 'Zor' },
+  { map: 'llss/lbbs/llss|pppp', jelly: 'lsls/ssll/blsp|bbpp', sugar: '-xx-/----/x--x|----', hand: 'p', lines: 'r3> r1<', best: 10, moves: 17, tag: 'Zor' },
+  { map: '.l./lll/ppp/.p.', jelly: '.p./ppp/lll/.s.', hand: 'l', lines: 'r2>', best: 5, moves: 10, tag: 'Kolay' },
+  { map: 'pssg/pllg/pllg/pbbg', jelly: 'lppg/lgbS/pgbs/pllg', sugar: '----/----/-xx-/-xx-', hand: 'l', lines: 'r1< c0>', best: 10, moves: 16, tag: 'Çok zor', tip: 'Son sipariş! Sana güveniyorum.' },
 ];
 
 </script>
@@ -304,13 +297,13 @@ function build(L) {
   const b = Solver.read(L), far = (i, s) => Math.max(0, ...b.marks.map(m => s * m[i]));
   b.w = Math.max(...b.at.map(a => a[0])); b.h = Math.max(...b.at.map(a => a[1]));
   b.up = Math.max(.66, far(1, -1) + .29); b.down = Math.max(.66, far(1, 1) - b.h + .29); // room for arrows above and below
-  b.alone = b.shapes.map((_, i) => b.lines.every(l => !l.shapes.includes(i) || l.shapes.length === 1)); // shares no line with a neighbour
   return b;
 }
 const pos = c => ({ x: ox + board.at[c][0] * P, y: oy + board.at[c][1] * P });
 // d = 1 pushes from the first cell towards the last, d = -1 the other way
 const ordered = (l, d) => d === 1 ? board.lines[l].cells : [...board.lines[l].cells].reverse();
-const shut = l => { const m = board.lines[l].shapes; return m.length === 1 && locked[m[0]] && board.alone[m[0]]; }; // a finished mould that no neighbour needs stays closed
+const path = (l, d) => ordered(l, d).filter(c => !locked[board.of[c]]); // a finished mould stays finished: jellies jump over it
+const shut = l => board.lines[l].shapes.every(i => locked[i]);
 const frozen = l => board.lines[l].ice && !thawed;
 const open = (l, d) => { const L = board.lines[l]; return (!L.end || L.end === d) && !shut(l) && !frozen(l); }; // can a jelly go in here
 const beside = (l, d, far) => { const L = board.lines[l], p = pos(L.full[d === 1 ? 0 : L.full.length - 1]); return { x: p.x - L.dx * d * P * far, y: p.y - L.dy * d * P * far }; };
@@ -437,7 +430,7 @@ function step(p, now, dt) {
   }
   for (let i = 0; i < 2; i++) { const h = dt / 2; p.v += (-620 * p.sq - 17 * p.v) * h; p.sq += p.v * h; } // jelly wobble
   p.sq = clamp(p.sq, -.4, .4);
-  p.z += ((p === hand && !(p.q.length && p.q[0].cx === undefined) ? (press && press.grab ? 1.06 : clamp(70 / S, 1, 1.5)) : 1) - p.z) * Math.min(1, dt * 14);
+  p.z += ((p.q.length && p.q[0].hop && p.q[0].x0 !== undefined ? 1.3 : p === hand && !(p.q.length && p.q[0].cx === undefined) ? (press && press.grab ? 1.06 : clamp(70 / S, 1, 1.5)) : 1) - p.z) * Math.min(1, dt * 14);
   if (!p.sugar && p.coat > 0 && now >= p.dust) p.coat = Math.max(0, p.coat - dt * 5);
   p.fit += ((p === hand || p.home ? 1 : 0) - p.fit) * Math.min(1, dt * 13);
   p.vx = (p.x - ox) / dt; p.vy = (p.y - oy) / dt;
@@ -488,29 +481,31 @@ function check() { cells.forEach((p, c) => { p.home = home(c) && !p.sugar; }); l
 function bow(l, d, from, to) { const L = board.lines[l], m = mouth(l, d), top = L.dy && d === 1, side = m.x <= W / 2 + 1 ? -1 : 1;
   return { cx: clamp(m.x + (L.dy ? side * P * (top ? 1.9 : .5) : 0), P * .4, W - P * .4), cy: (from.y + to.y) / 2 }; }
 function refuse(l, d) { tone(150, 95, .1, .35); board.lines[l].v += d * 160; }
+// lifted over a finished mould that lies in between
+const vault = (a, b) => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > P * 1.4 ? { hop: true, dur: 250, cx: (a.x + b.x) / 2 + (a.x === b.x ? P * .34 : 0), cy: (a.y + b.y) / 2 - (a.x === b.x ? 0 : P * .5) } : {};
 function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by hand
   const L = board.lines[l]; if (over) return;
   if (!open(l, d)) { refuse(l, d); return; }
   const now = performance.now();
   if (now < busy) { if (queue.length < 2) queue.push([l, d, dropped]); return; }
-  const list = ordered(l, d), h = hand, N = list.length, o = cells[list[N - 1]], before = settled(), was = locked, lead = dropped ? 45 : PRESENT;
+  const list = path(l, d), h = hand, N = list.length, o = cells[list[N - 1]], before = settled(), was = locked, lead = dropped ? 45 : PRESENT;
   list.forEach((c, i) => unveil(cells[c], now + lead + 30 + i * 16)); // moving shakes the sugar off
   for (let i = N - 1; i > 0; i--) cells[list[i]] = cells[list[i - 1]];
   cells[list[0]] = h; hand = o;
-  hist.push({ l, d, thawed }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
-  board.shapes.forEach((m, i) => { if (was[i] && !locked[i]) { merge[i] = 0; at(now + lead, () => { stick(3); m.forEach(c => cells[c].v += 5); }); } });
+  hist.push({ l, d, list, thawed }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
   // 1. the held piece swings to the mouth of the line, then squeezes in
   const lined = d === 1 ? L.full : [...L.full].reverse(), m = mouth(l, d), wob = L.dx ? 1 : -1;
-  h.q = [{ t: now, dur: lead, x: m.x, y: m.y, ...(dropped ? {} : bow(l, d, h, m)), ease: easeIn }, { t: now + lead, dur: 120, ...pos(list[0]), ease: easeOut }];
+  h.q = [{ t: now, dur: lead, x: m.x, y: m.y, ...(dropped ? {} : bow(l, d, h, m)), ease: easeIn }, { t: now + lead, dur: 120, ...pos(list[0]), ease: easeOut, ...vault(m, pos(list[0])) }];
   at(now + lead, () => { sfx.squish(); buzz(8); h.v = -7 * wob; L.v += d * 260; });
   // 2. the push travels through the line as a wave
-  for (let i = 1; i < N; i++) { const p = cells[list[i]], t = now + lead + i * 16; p.q = [{ t, dur: 170, ...pos(list[i]), ease: back }]; at(t, () => p.v = -5.5 * wob); }
+  for (let i = 1; i < N; i++) { const p = cells[list[i]], t = now + lead + i * 16; p.q = [{ t, dur: 170, ...pos(list[i]), ease: back, ...vault(pos(list[i - 1]), pos(list[i])) }]; at(t, () => p.v = -5.5 * wob); }
   // 3. the far piece pops out and falls into the hand
   const e = mouth(l, -d), t = now + lead + N * 16, dish = { x: handX, y: handY };
-  o.q = [{ t, dur: 80, ...e, ease: easeOut }, { t: t + 80, dur: RETURN, ...dish, ...bow(l, -d, e, dish), ease: u => u * u * (3 - 2 * u) }];
+  const far = vault(pos(list[N - 1]), e), out = far.hop ? 190 : 80;
+  o.q = [{ t, dur: 80, ...e, ease: easeOut, ...far, ...(far.hop ? { dur: out } : {}) }, { t: t + out, dur: RETURN, ...dish, ...bow(l, -d, e, dish), ease: u => u * u * (3 - 2 * u) }];
   const fresh = settled() - before, n = L.full.filter(home).length, done = board.shapes.map((_, i) => i).filter(i => locked[i] && !was[i]);
   at(t, () => flapOut(l, -d)); at(t + 20, () => { sfx.pop(clamp(n, 0, 7)); o.v = 6; });
-  at(t + 80 + RETURN, () => { if (hand === o && !(press && press.grab)) { sfx.land(); o.v = 5; dishKick = 1; } });
+  at(t + out + RETURN, () => { if (hand === o && !(press && press.grab)) { sfx.land(); o.v = 5; dishKick = 1; } });
   if (fresh > 0 && !done.length) at(now + lead + 125, () => { stick(Math.min(3, fresh)); buzz(6); list.forEach(c => { if (home(c)) cells[c].v += 4 * wob; }); });
   done.forEach(i => board.shapes[i].forEach(c => unveil(cells[c], t + 60)));
   done.forEach((i, j) => { // finished mould: pieces melt into one
@@ -522,12 +517,12 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   if (!over && hist.length >= limit) lose(t + 520);
 }
 function unpush(fast) { // exact reverse of the last push
-  const { l, d, thawed: was0 } = hist.pop(), list = ordered(l, d), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
+  const { l, d, list, thawed: was0 } = hist.pop(), now = performance.now(), o = hand, dur = fast ? 90 : 130, N = list.length, dish = { x: handX, y: handY };
   hand = cells[list[0]]; for (let i = 0; i < N - 1; i++) cells[list[i]] = cells[list[i + 1]]; cells[list[N - 1]] = o;
   thawed = was0; const was = locked; check(); locked.forEach((k, i) => { if (k !== was[i]) merge[i] = k ? now : 0; });
   const e = mouth(l, -d), m = mouth(l, d);
-  o.q = [{ t: now, dur, ...e, ...bow(l, -d, o, e), ease: easeIn }, { t: now + dur, dur: 90, ...pos(list[N - 1]), ease: easeOut }];
-  for (let i = 0; i < N - 1; i++) cells[list[i]].q = [{ t: now + dur, dur: 120, ...pos(list[i]), ease: easeOut }];
+  o.q = [{ t: now, dur, ...e, ...bow(l, -d, o, e), ease: easeIn }, { t: now + dur, dur: 90, ...pos(list[N - 1]), ease: easeOut, ...vault(e, pos(list[N - 1])) }];
+  for (let i = 0; i < N - 1; i++) cells[list[i]].q = [{ t: now + dur, dur: 120, ...pos(list[i]), ease: easeOut, ...vault(pos(list[i + 1]), pos(list[i])) }];
   hand.q = [{ t: now + dur, dur: 70, ...m, ease: easeOut }, { t: now + dur + 70, dur: 170, ...dish, ...bow(l, d, m, dish), ease: easeOut }];
   flapOut(l, -d); sfx.back(); busy = now + dur + 60; hud();
 }
@@ -549,17 +544,13 @@ function lose(t) {
   const run = won.has(lvl) ? 0 : streak; if (!won.has(lvl)) { streak = 0; tried.add(lvl); save(); }
   over = true; queue = []; hud();
   at(t, () => { // replay the moves and find the last board that could still be finished in time
-    const seen = [board.start]; for (const { l, d } of hist) seen.push(Solver.push(seen[seen.length - 1], ordered(l, d)));
-    let i = 0; for (let far = hist.length; far - i > 1;) { const mid = (i + far) >> 1; if (movesFrom(seen[mid], limit - mid, hist[mid].thawed) <= limit - mid) i = mid; else far = mid; }
+    const seen = [board.start]; for (const { list } of hist) seen.push(Solver.push(seen[seen.length - 1], list));
+    let i = 0; for (let far = hist.length; far - i > 1;) { const mid = (i + far) >> 1; if (movesFrom(seen[mid], limit - mid) <= limit - mid) i = mid; else far = mid; }
     const left = locked.filter(k => !k).length, near = left === 1 || cells.length - settled() <= 2;
     mood('sad'); at(performance.now() + 1300, () => over && mood('calm')); sfx.lose();
     sheet('lost', near ? 'Çok az kalmıştı!' : 'Bu sefer yetişmedi', (left === 1 ? 'Hamlen bitti, geriye tek kalıp kaldı.' : 'Hamlen bitti.') + ' Yetişebildiğin son ana dön, 2 hamle de bizden.', 'O ana dön', () => rewind(i, hist[i]), 'Baştan başla', () => start(lvl), run > 2 ? `${run} siparişlik güzel bir seriydi.` : ''); });
 }
-// how far a board is from finished: exact on small boards, a good short way on full ones
-function movesFrom(s, most, thawed) {
-  if (Solver.size(board) > 1e5) return Solver.search(board, s, most, 140, thawed).moves;
-  return (board.table = board.table || Solver.table(board)).get(s, thawed);
-}
+const movesFrom = (s, most) => Solver.search(board, s, most, 160).moves; // how far a board is from finished, by a good short way
 function rewind(i, bad) {
   $('sheet').classList.remove('up'); limit += 2; let t = performance.now() + 250;
   const n = hist.length - i;
@@ -760,7 +751,6 @@ function well(g, m) { // one empty mould
   g.save(); g.clip(); g.translate(0, P * .07); g.fillStyle = mix(base, '#ffffff', .42); outline(g, m, P * .482, P * .2); g.fill(); g.restore();
   for (const c of m) { const p = pos(c); g.save(); g.translate(p.x, p.y + P * .06); shape(g, board.goal[c], P * .19); g.fillStyle = base; g.fill('evenodd'); g.restore(); }
 }
-const peek = i => press && press.grab && press.l >= 0 && board.lines[press.l].shapes.includes(i); // a finished mould comes apart while a jelly is held at its line
 function arrows(now) {
   board.lines.forEach((L, l) => {
     for (const d of [1, -1]) {
@@ -784,9 +774,13 @@ function ghost(now) {
 // the row or column under the carried jelly lights up from end to end
 function lane() {
   if (!press || !press.grab || press.l < 0) return;
-  const L = board.lines[press.l], a = pos(L.full[0]), b = pos(L.full[L.full.length - 1]), e = P * .53, u = L.dx * P * .62, v = L.dy * P * .62;
-  g.beginPath(); g.roundRect(a.x - e - u, a.y - e - v, b.x - a.x + 2 * (e + u), b.y - a.y + 2 * (e + v), P * .34);
-  g.fillStyle = 'rgba(255,255,255,.38)'; g.fill(); g.lineWidth = P * .06; g.strokeStyle = '#ffd23e'; g.stroke();
+  const L = board.lines[press.l], e = P * .53, u = L.dx * P * .62, v = L.dy * P * .62, cells = path(press.l, 1), first = L.full[0], last = L.full[L.full.length - 1];
+  for (let i = 0; i < cells.length;) { // a finished mould in the way stays dark: the jellies will jump over it
+    let j = i; const near = (p, q) => Math.abs(pos(p).x - pos(q).x) + Math.abs(pos(p).y - pos(q).y) < P * 1.1; while (j + 1 < cells.length && near(cells[j], cells[j + 1])) j++;
+    const a = pos(cells[i]), b = pos(cells[j]), s = cells[i] === first ? 1 : 0, t = cells[j] === last ? 1 : 0; i = j + 1;
+    g.beginPath(); g.roundRect(a.x - e - u * s, a.y - e - v * s, b.x - a.x + 2 * e + u * (s + t), b.y - a.y + 2 * e + v * (s + t), P * .34);
+    g.fillStyle = 'rgba(255,255,255,.38)'; g.fill(); g.lineWidth = P * .06; g.strokeStyle = '#ffd23e'; g.stroke();
+  }
 }
 // the held jelly rides just above the finger and leans into the mouth of the line it would enter
 function carry(dt) {
@@ -803,7 +797,7 @@ function aim() { // nearest entry to the point between the finger and the jelly,
   if (closed) best = null; if (closed && closed !== f.closed) flapShut(closed); f.closed = closed;
   const cold = f.moved && !best && coldAt(x, y, P * .75); if (cold && !f.cold) shiver(); f.cold = cold;
   const [l, d] = best || [-1, 0]; if (l === f.l && d === f.d) return;
-  f.l = l; f.d = d; if (l >= 0) { sfx.touch(); buzz(5); for (const i of board.lines[l].shapes) if (locked[i]) { stick(2); board.shapes[i].forEach(c => cells[c].v += 4); } }
+  f.l = l; f.d = d; if (l >= 0) { sfx.touch(); buzz(5); }
 }
 function frame(now) {
   const dt = clamp((now - (frame.t || now - 16)) / 1000, .001, .034); frame.t = now;
@@ -820,20 +814,20 @@ function frame(now) {
   const flying = [], shift = cells.map(() => ({ x: 0, y: 0 }));
   board.lines.forEach((L, l) => { // a touched line leans the way it will move
     const on = press && press.l === l && !over; L.v += (((on ? press.d * (press.grab ? P * .11 : 5) : 0) - L.x) * 520 - L.v * 24) * dt; L.x += L.v * dt;
-    const last = on ? ordered(l, press.d)[L.cells.length - 1] : -1;
+    const last = on ? path(l, press.d).pop() : -1;
     for (const c of L.cells) { const f = c === last ? (press.grab ? 2.5 : 1.9) : 1; shift[c].x += L.dx * L.x * f; shift[c].y += L.dy * L.x * f; }
   });
   cells.forEach(p => step(p, now, dt));
-  const mould = c => board.shapes.findIndex(m => m.includes(c));
+  const mould = c => board.of[c];
   for (const L of board.lines) for (let i = 1; i < L.full.length; i++) { // neighbours that are home in the same mould stick together
-    const c0 = L.full[i - 1], c1 = L.full[i], m = mould(c0); if (m !== mould(c1) || (merge[m] && !peek(m)) || cells[c0].fit < .75 || cells[c1].fit < .75) continue; const a = cells[c0], b = cells[c1], x = b.x - a.x, y = b.y - a.y;
+    const c0 = L.full[i - 1], c1 = L.full[i], m = mould(c0); if (m !== mould(c1) || merge[m] || cells[c0].fit < .75 || cells[c1].fit < .75) continue; const a = cells[c0], b = cells[c1], x = b.x - a.x, y = b.y - a.y;
     if (a.k !== b.k || Math.abs(x * L.dy + y * L.dx) > 3 || Math.abs(x + y) > P * 1.12) continue;
     g.fillStyle = COLOURS[a.k][1]; const X = a.x + shift[c0].x, Y = a.y + shift[c0].y, U = b.x + shift[c1].x, V = b.y + shift[c1].y; g.beginPath();
     if (L.dx) { g.moveTo(X, Y - S * .27); g.lineTo(U, V - S * .27); g.lineTo(U, V + S * .33); g.lineTo(X, Y + S * .33); } else { g.moveTo(X - S * .3, Y); g.lineTo(X + S * .3, Y); g.lineTo(U + S * .3, V); g.lineTo(U - S * .3, V); }
     g.fill();
   }
   board.shapes.forEach((own, i) => {
-    if (!merge[i] || peek(i)) return own.forEach(c => { const p = cells[c]; p.q.length && p.q[0].cx !== undefined && p.q[0].x0 !== undefined ? flying.push(p) : draw(p, shift[c].x, shift[c].y); });
+    if (!merge[i]) return own.forEach(c => { const p = cells[c]; p.q.length && p.q[0].cx !== undefined && p.q[0].x0 !== undefined ? flying.push(p) : draw(p, shift[c].x, shift[c].y); });
     const u = (now - merge[i]) / 1000, w = Math.exp(-7 * u) * Math.sin(u * 24) * (CALM ? 0 : .13), s = melted(i, board.goal[own[0]]);
     g.save(); g.translate(s.x, s.y); g.scale(1 + w * .6, 1 - w); g.drawImage(s.o, -s.w / 2, -s.h / 2, s.w, s.h);
     if (u < .6 && !CALM) { // a band of light runs over the new jelly
