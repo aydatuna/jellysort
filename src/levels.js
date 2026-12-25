@@ -26,7 +26,7 @@ const LEVELS = [
   { map: 'p.s/pps/p.s/lll', jelly: 'l.l/plp/p.p/sss', hand: 'p', best: 7, moves: 12, tag: 'Kolay' },
   { map: 'pggg/pssg/pssg', jelly: 'spsp/gspg/pggs', hand: 'g', lines: 'r1< r2>', best: 6, moves: 12, tag: 'Orta' },
   { map: 'bbb/b.b/lll/.l.', jelly: 'lbl/l.l/blb/.b.', hand: 'b', lines: 'r0< r2< c0< c2>', best: 5, moves: 10, tag: 'Kolay' },
-  { map: 'sssb/sbbb/pppp', jelly: 'bbpp/ssss/bbpp', hand: 'b', best: 6, moves: 11, tag: 'Orta', tip: 'Sıkışırsan sarı düğmeye bas, elindekini değiştir.' },
+  { map: 'sssb/sbbb/pppp', jelly: 'bbpp/ssss/bbpp', hand: 'b', best: 6, moves: 11, tag: 'Orta', tip: 'Yeni bir yardımcın var! Sağdaki düğme elindekini değiştirir.' },
   // ---- customer 3
   { map: 'sss/lll/bbb', jelly: 'bsb/Sbs/lsl', hand: 'l', best: 5, moves: 10, tag: 'Kolay', tip: 'Donan jöle, ilk kalıp bitince çözülür.' },
   { map: 'sll/ssl/bbb', jelly: 'lss/bbb/llS', hand: 'b', best: 7, moves: 12, tag: 'Kolay' },
