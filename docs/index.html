@@ -249,11 +249,14 @@ let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, over, warn, 
 let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, flaps = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), tried = new Set(saved.tried || []), streak = saved.streak || 0, muted = !!saved.muted, dishKick = 0, run = 0;
 
 // ---------- sound (all synthesised) ----------
-let ac, out;
-function wake() {
-  if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = .55; const c = ac.createDynamicsCompressor(); out.connect(c); c.connect(ac.destination); } catch { return; } }
-  if (ac.state !== 'running') ac.resume();
+let ac, out, asked = false;
+function wake() { // called on every touch: browsers only allow sound from there
+  if (ac && ac.state !== 'running' && asked) hush(); // resuming did not help last time (iPhone after a call or a locked screen): start afresh
+  if (!ac) { try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = .55; const c = ac.createDynamicsCompressor(); out.connect(c); c.connect(ac.destination); } catch { ac = null; return; } } // playback: heard even when the phone's silent switch is on, the speaker button mutes the game
+  asked = false; if (ac.state !== 'running') { const p = ac.resume(), was = ac; setTimeout(() => { if (ac === was && ac.state !== 'running') asked = true; }, 400); p && p.catch(() => {}); }
 }
+function hush() { const old = ac; ac = null; asked = false; try { old && old.close().catch(() => {}); } catch {} }
+document.addEventListener('visibilitychange', () => { if (document.hidden) hush(); }); // a sound engine left in the background can come back silent
 function tone(f0, f1, len, vol, type = 'sine', when = 0) {
   if (!ac || muted) return;
   const t = ac.currentTime + when, o = ac.createOscillator(), a = ac.createGain();
