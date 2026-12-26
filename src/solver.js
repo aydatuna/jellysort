@@ -2,7 +2,7 @@
 // An order is drawn as a map: one letter per cell, the letter says which fruit that cell wants (s strawberry, l lemon, b blueberry, p pear, g grapes),
 // '.' is empty, '/' starts the next row, '|' starts the next row after a gap. Touching cells with the same letter are one mould.
 // `jelly` has the same shape and says what lies there at the start; a capital letter is frozen: no line through it moves until the first mould is finished.
-// `sugar` also has the same shape: an x marks a jelly covered in powdered sugar, whose fruit stays hidden until it is moved. It changes nothing for the solver.
+// `sugar` also has the same shape: an x marks a jelly covered in powdered sugar, whose fruit stays hidden until it comes into the hand. It changes nothing for the solver.
 // Every run of two or more touching cells in a row or column is a line: r0, r1.. and c0, c1.. (a second run in the same row is r0b, then r0c).
 // `lines` changes them: '-c1' takes one away, 'r0>' can only be pushed forwards, 'r0<' only backwards.
 const Solver = (() => {
@@ -23,7 +23,7 @@ const Solver = (() => {
       // moulds: touching cells that want the same fruit
       const seen = new Set(); for (let c = first; c < b.at.length; c++) { if (seen.has(c)) continue; const m = [c]; seen.add(c); for (const a of m) { const [x, y] = b.at[a]; for (const q of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) { const n = id[q]; if (n !== undefined && !seen.has(n) && b.goal[n] === b.goal[c]) { seen.add(n); m.push(n); } } } b.shapes.push(m.sort((p, q) => p - q)); }
       // place the block under the last one, as close as the arrows allow
-      const ends = own.flatMap(l => [0, 1].map(e => { const [x, y] = b.at[l.full[e ? l.full.length - 1 : 0]], s = e ? .81 : -.81; return [x + l.dx * s, y + l.dy * s]; })), mid = (wide - W) / 2; let best = [0, 0, 0];
+      const ends = own.flatMap(l => [0, 1].map(e => { const [x, y] = b.at[l.full[e ? l.full.length - 1 : 0]], s = e ? .76 : -.76; return [x + l.dx * s, y + l.dy * s]; })), mid = (wide - W) / 2; let best = [0, 0, 0];
       if (k) { best = null; for (const sx of [0, .5, -.5, 1, -1]) for (let y = low + 1.18; y < low + 3; y += .02) {
         const x = mid + sx, near = marks.some(m => ends.some(e => Math.hypot(e[0] + x - m[0], e[1] + y - m[1]) < .88)) || marks.some(m => b.at.slice(first).some(a => Math.abs(a[0] + x - m[0]) < .8 && Math.abs(a[1] + y - m[1]) < .78)) || ends.some(e => b.at.slice(0, first).some(a => Math.abs(e[0] + x - a[0]) < .8 && Math.abs(e[1] + y - a[1]) < .78));
         if (!near) { const cost = y + Math.abs(sx) * .25; if (!best || cost < best[2] - .001) best = [x, y, cost]; break; } } }
