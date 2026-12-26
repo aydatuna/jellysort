@@ -58,6 +58,8 @@ h1{margin:0;font-size:26px;font-weight:800;line-height:1.1}
 #book section .won{background:#ee2a5f;color:#fff;box-shadow:0 4px 0 #b70d43}
 #book section .on{background:#ffd23e;color:#4a2b00;box-shadow:0 4px 0 #e08700}
 #book section button div{display:flex;justify-content:center;margin-top:1px}#book section .star{width:min(14px,3.7vw);height:14px}#book .won .star path{fill:#ffd23e;stroke:#ffd23e}#book .won .star.no path{fill:#b70d43;stroke:#b70d43}#book .on .star path{fill:#fff;stroke:#c97a00}#book .on .star.no path{fill:#e9a800;stroke:#e9a800}
+#wish{position:static;display:block;height:auto;margin:3px auto 4px}#wish:not(.on){display:none}
+header>*{transition:opacity .2s}.meet header>*{opacity:0;pointer-events:none}
 .all{white-space:nowrap;font-weight:700}.all svg{width:22px;height:22px;vertical-align:-4px;margin-right:4px}#book .all{margin-left:auto;margin-right:4px;font-size:17px}
 .sheet{position:fixed;left:0;right:0;bottom:0;max-width:520px;margin:auto;background:#fff;color:#1d2f4a;border-radius:30px 30px 0 0;
  padding:24px 24px calc(env(safe-area-inset-bottom) + 24px);text-align:center;transform:translateY(105%);visibility:hidden;transition:transform .42s cubic-bezier(.2,1.25,.35,1),visibility 0s .42s}
@@ -101,7 +103,7 @@ button:focus-visible{outline:3px solid #ffd23e;outline-offset:2px}
  <div class="icons"><button id="list" aria-label="Sipariş defteri"><svg viewBox="0 0 24 24"><path d="M5 5h.01M12 5h.01M19 5h.01M5 12h.01M12 12h.01M19 12h.01M5 19h.01M12 19h.01M19 19h.01" stroke-width="4.6"/></svg></button>
  <button id="snd" aria-label="Ses" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" fill="currentColor"/><path class="on" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.5a8 8 0 0 1 0 11"/><path class="no" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button></div>
  <div class="moves"><b id="n" aria-live="polite"></b><div id="goal"></div><span>hamle</span></div></header>
- <div id="tip"><span id="said"></span></div>
+ <div id="tip"><span id="said"></span><canvas id="wish" role="img" aria-label="İstediği jöleler"></canvas></div>
  <div class="tools"><div><button id="again" aria-label="Baştan başla"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M25.5 19.5A10.5 10.5 0 1 1 24 9.5"/><path d="M25.5 4v6.5H19"/></svg></button><button id="undo"></button></div><button id="spoon"></button></div>
 </div>
 <div id="home"><h1 aria-label="JellySort"></h1><button id="go">Oyna</button><p id="far"></p></div>
@@ -135,7 +137,7 @@ let W, H, dpr, P, S, ox, oy, handX, handY; // layout
 const load = () => { try { return JSON.parse(localStorage.getItem('jellysort-2')) || {}; } catch { return {}; } };
 const save = () => { try { localStorage.setItem('jellysort-2', JSON.stringify({ last: lvl, won: [...won], tried: [...tried], streak, spoons, stars, muted })); } catch {} };
 let lvl = 0, board, cells, hand, hist, limit, undos, locked, merge, gone, served, glide, over, warn, spoon = false, spoons, busy = 0, queue = [], trayB = 0, thawed = false, chill = 0, press = null, sel = -1, nudge = 0;
-let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, flaps = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1 }, saved = load(), won = new Set(saved.won || []), tried = new Set(saved.tried || []), streak = saved.streak || 0, muted = !!saved.muted, dishKick = 0, run = 0;
+let events = [], bits = [], slide = { from: 0, to: 0, t: 0 }, flaps = [], guest = { x: 0, y: 0, sq: 0, v: 0, hop: 0, hv: 0, mood: 'calm', look: 0, lookY: 1, px: -80, py: 0, walk: null }, saved = load(), won = new Set(saved.won || []), tried = new Set(saved.tried || []), streak = saved.streak || 0, muted = !!saved.muted, dishKick = 0, run = 0;
 spoons = saved.spoons === undefined ? 3 : saved.spoons;
 let stars = saved.stars || {}, helped = false; // best stars of each order; helped: this go went back with "O ana dön"
 
@@ -221,7 +223,7 @@ function layout() {
   ox = W / 2 - board.w * P / 2;
   oy = y0 + (board.up + .1) * P + (big - 1) * 58 + (free - (big - 1) * 58) * .55;
   handX = W / 2; handY = box.top + box.height / 2;
-  const lip = oy - (board.up + .1) * P; trayB = oy + (board.h + board.down + .1) * P; guest.x = ox - RIM * P + 28 + 27 * big; guest.y = lip + 2;
+  const lip = oy - (board.up + .1) * P; trayB = oy + (board.h + board.down + .1) * P; guest.x = ox - RIM * P + 28 + 27 * big; guest.y = lip + 2; if (!guest.py) guest.py = guest.y;
   const tx = guest.x + 38 * big, edge = W / 2 + Math.min(W, 520) / 2;
   $('tip').style.left = tx - Math.max(0, (W - 520) / 2) + 'px'; $('tip').style.maxWidth = Math.min(270, edge - tx - 10) + 'px'; $('tip').style.bottom = H - lip + 5 + 14 * (big - 1) + 'px';
   if (!lobby) scene(head, lip);
@@ -255,26 +257,29 @@ function scene(head, lip, front) {
 }
 
 // ---------- the opening: all five customers waiting at the counter ----------
-let lobby = false; const crowd = [0, 1, 2, 3, 4].map(kind => ({ kind, x: 0, hop: 0, hv: 0, sq: 0, v: 0, look: 0, lookY: 0, mood: 'calm', next: 900 + kind * 170 }));
+let lobby = false, allDone = false; const crowd = [0, 1, 2, 3, 4].map(kind => ({ kind, x: 0, hop: 0, hv: 0, sq: 0, v: 0, look: 0, lookY: 0, mood: 'calm', next: 900 + kind * 170 }));
 function welcome() {
   lobby = true; document.body.className = 'home';
   const word = (t, i0) => '<span aria-hidden="true">' + [...t].map((ch, i) => { const q = COLOURS[(i0 + i) % 5]; return `<b style="--c:${q[1]};--l:${q[0]};--d:${q[2]};--i:${i0 + i}">${ch}</b>`; }).join('') + '</span>';
-  document.querySelector('#home h1').innerHTML = word('Jelly', 0) + word('Sort', 5); $('go').textContent = won.size || saved.last ? 'Devam et' : 'Oyna'; $('far').innerHTML = won.size ? `50 siparişin ${won.size} tanesi hazır &nbsp;<span class="all">${tally()}</span>` : '';
-  front();
+  document.querySelector('#home h1').innerHTML = word('Jelly', 0) + word('Sort', 5); 
+  allDone = won.size === LEVELS.length; $('go').textContent = allDone ? 'Sipariş defteri' : won.size || lvl ? 'Devam et' : 'Oyna';
+  $('far').innerHTML = (allDone ? 'Herkes jölesini aldı!' : won.size ? `50 siparişin ${won.size} tanesi hazır` : 'İlk müşterin seni bekliyor!') + (won.size ? ` &nbsp;<span class="all">${tally()}</span>` : '');
+  crowd.forEach(q => { q.mood = allDone ? 'happy' : 'calm'; }); front();
 }
 function front() { handX = W / 2; handY = H * .87; guest.big = 1; scene(26, H * .66, true); }
 function crowding(now, dt) {
   const z = Math.min(1.75, W / 5 / 66), foot = H * .66 + 14, px = press ? press.x : W / 2 + Math.sin(now / 1700) * W * .5, py = press ? press.y : H * .85;
+  if (allDone && Math.random() < dt * 2.2) burst(W * Math.random(), H * (.08 + .4 * Math.random()), Math.random() * 5 | 0, 9, 26);
   crowd.forEach((q, i) => {
     q.x = W / 2 + (i - 2) * 64 * z; q.v += (-420 * q.sq - 13 * q.v) * dt; q.sq = clamp(q.sq + q.v * dt, -.35, .35); q.hv += 1500 * dt; q.hop += q.hv * dt; if (q.hop > 0) { if (q.hv > 200) q.v += 9; q.hop = q.hv = 0; }
-    if (!CALM && now > q.next) { q.next = now + 2600 + Math.random() * 2600; q.hv = -330 - Math.random() * 90; }
+    if (!CALM && now > q.next) { q.next = now + (allDone ? 500 : 2600) + Math.random() * (allDone ? 900 : 2600); q.hv = -330 - Math.random() * 90; }
     const a = Math.atan2(py - foot, px - q.x); q.look += (Math.cos(a) - q.look) * dt * 6; q.lookY += (Math.sin(a) - q.lookY) * dt * 6;
     const breathe = CALM ? 0 : Math.sin(now / 480 + i) * .018, pull = Math.min(.14, Math.abs(q.hv) / 2600) * (q.hop < 0 ? 1 : 0);
     g.fillStyle = 'rgba(3,60,58,.3)'; g.beginPath(); g.ellipse(q.x, foot + 5 * z, 31 * z * (1 + q.hop / 260), 6 * z, 0, 0, 7); g.fill();
     g.save(); g.translate(q.x, foot + q.hop); g.scale(z, z); g.scale(1 + q.sq + breathe - pull, 1 - q.sq - breathe + pull); face(g, q.kind, q, clamp(-q.hop / 16, 0, 1), (now + i * 700) % 3900 < 120); g.restore();
   });
 }
-$('go').onclick = () => { wake(); sfx.squish(); sfx.merge(2); lobby = false; document.body.className = ''; start(lvl); };
+$('go').onclick = () => { wake(); sfx.squish(); sfx.merge(2); if (allDone) { openBook(); return; } start(lvl); };
 
 // ---------- jelly art ----------
 const sprites = new Map();
@@ -397,8 +402,12 @@ function draw(p, dx = 0, dy = 0) {
 
 // ---------- rules ----------
 const SPOON = 19; // the spoon joins in with the first hard order
-function start(n) {
-  if (lobby) { lobby = false; document.body.className = ''; }
+// Each new customer comes in once and says what they would like, and that wish becomes the order at the top. The trays arrive mixed up, so sorting them is making the order.
+// What is new in their ten orders (flaps, ice, sugar, all of it) is simply how they like their jelly.
+const WISHES = ['Bana çilekli jöle, lütfen!', 'Benimki kapaklı kalıpta olsun!', 'Benimki buz gibi olsun!', 'Benimki pudra şekerli olsun!', 'Kapak, buz, pudra... Benimki hepsinden!'];
+let meeting = null, stood = -1; // stood: the customer now at the counter
+function start(n, plain) { // plain: without the greeting
+  const fresh = lobby || n !== lvl; if (lobby) { lobby = false; document.body.className = ''; }
   if (hist && hist.length && !won.has(lvl)) tried.add(lvl); // started over or walked away: the next go is no longer a first try
   lvl = n; run++; events = []; queue = []; bits = []; press = null; sel = -1; over = spoon = false; warn = null; sure = 0; $('again').className = ''; busy = 0; mood('calm');
   const L = LEVELS[n]; board = build(L);
@@ -408,16 +417,38 @@ function start(n) {
   board.lines.forEach(l => { l.x = l.v = 0; });
   flaps = board.lines.flatMap((L, l) => L.end ? [{ l, d: -L.end, a: 0, v: 0, shake: 0 }] : []);
   save();
-  $('sheet').classList.remove('up'); $('tip').className = 'off'; if (L.tip) at(performance.now() + 520, () => say(L.tip)); hud(); layout();
-  const now = performance.now();
+  $('sheet').classList.remove('up'); $('tip').className = 'off'; hud(); layout();
+  const who = Math.floor(n / 10), other = who !== stood; stood = who; guest.hop = guest.hv = 0; meeting = null; document.querySelector('.ui').classList.remove('meet');
+  if (other || guest.walk) { guest.walk = { from: -70, to: null, t: performance.now(), dur: 640 }; guest.px = -70; }
+  if (!plain && fresh && n % 10 === 0 && !won.has(n)) meet(who); else arrive(fresh);
+}
+function meet(who) {
+  over = true; slide = { from: H, to: H, t: 0 }; hand.big = 0; hud(); document.querySelector('.ui').classList.add('meet');
+  const steps = [() => say(WISHES[who], true), () => { land(); over = false; arrive(false); }]; let i = 0;
+  const next = () => { steps[i++](); if (i === 1) { meeting.t = performance.now(); at(performance.now() + 2300, () => meeting && next()); } };
+  meeting = { next, t: performance.now() }; at(performance.now() + (CALM ? 100 : 680), () => meeting && i === 0 && next());
+}
+function land() { // the wish flies up and becomes the order
+  meeting = null; document.querySelector('.ui').classList.remove('meet'); hud(); const cv = $('wish'), a = cv.getBoundingClientRect(), slip = document.querySelector('.moves'), to = slip.offsetWidth ? slip : $('lv'), b = to.getBoundingClientRect();
+  $('tip').className = 'off'; sfx.touch(); const pop = () => { to.animate([{ transform: 'scale(1.35)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.7,.5,1)' }); sfx.merge(3); };
+  if (CALM) return; const fly = document.createElement('canvas'); fly.width = cv.width; fly.height = cv.height; fly.getContext('2d').drawImage(cv, 0, 0); fly.style.cssText = `left:${a.left}px;top:${a.top}px;right:auto;bottom:auto;width:${a.width}px;height:${a.height}px;pointer-events:none`; document.body.append(fly);
+  const dx = b.left + b.width / 2 - a.left - a.width / 2, dy = b.top + b.height / 2 - a.top - a.height / 2, q = fly.animate([{ transform: 'none' }, { transform: `translate(${dx * .4}px,${dy * .5 - 26}px) scale(1.15)`, offset: .45 }, { transform: `translate(${dx}px,${dy}px) scale(.3)`, opacity: .6 }], { duration: 430, easing: 'ease-in-out' });
+  q.onfinish = () => { fly.remove(); pop(); };
+}
+function arrive(show) { // the tray slides in; show: the customer first pictures what they would like
+  const L = LEVELS[lvl], now = performance.now(); hand.big = 1; hud();
+  if (show) at(now + (CALM ? 0 : 260), () => say('', true));
+  if (L.tip) at(now + (show ? 1700 : 700), () => hist.length < 2 && !over && say(L.tip));
   flaps.forEach((f, i) => at(now + 800 + i * 90, () => { f.wide = performance.now() + 120; })); // swing out once so the direction is seen before the first move
-  slide = { from: H, to: 0, t: now }; guest.hop = guest.hv = 0;
+  slide = { from: H, to: 0, t: now };
   cells.forEach((p, c) => { p.big = 0; at(now + (CALM ? 0 : 520 + board.at[c][1] * 45), () => { p.big = 1; p.v = 8; p.home = !p.sugar && p.k === board.goal[c]; }); }); // the empty moulds show their fruit first, then the jellies drop in
   busy = now + (CALM ? 0 : 560 + board.h * 45);
   hand.y = H + 80; hand.q = [{ t: now + 330, dur: 380, x: handX, y: handY, ease: back }];
 }
 function leave(n) { // the finished tray is carried off, then the next one arrives
-  $('sheet').classList.remove('up'); over = true; queue = []; slide = { from: 0, to: -H, t: performance.now() }; at(performance.now() + (CALM ? 0 : 300), () => start(n));
+  $('sheet').classList.remove('up'); if (lobby) { start(n); return; }
+  const off = Math.floor(n / 10) !== stood && !CALM; if (off) { guest.walk = { from: guest.px, to: W + 80, t: performance.now(), dur: 620 }; stood = -1; }
+  over = true; queue = []; $('tip').className = 'off'; slide = { from: 0, to: -H, t: performance.now() }; at(performance.now() + (CALM ? 0 : off ? 600 : 300), () => start(n));
 }
 function hud() {
   const L = LEVELS[lvl], left = limit === Infinity ? 0 : limit - hist.length;
@@ -452,7 +483,7 @@ function push(l, d, dropped) { // dropped: the jelly was carried to the mouth by
   const list = path(l, d), h = hand, N = list.length, o = cells[list[N - 1]], before = shown(), was = locked, lead = dropped ? 45 : PRESENT;
   for (let i = N - 1; i > 0; i--) cells[list[i]] = cells[list[i - 1]];
   cells[list[0]] = h; hand = o;
-  hist.push({ l, d, list, thawed }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0) say(null);
+  hist.push({ l, d, list, thawed }); warn = null; check(); busy = now + 150; hud(); if (hist.length > 1 || lvl === 0 || $('wish').className) say(null);
   // 1. the held piece swings to the mouth of the line, then squeezes in
   const lined = d === 1 ? L.full : [...L.full].reverse(), m = mouth(l, d), wob = L.dx ? 1 : -1;
   h.q = [{ t: now, dur: lead, x: m.x, y: m.y, ...(dropped ? {} : bow(l, d, h, m)), ease: easeIn }, { t: now + lead, dur: 120, ...pos(list[0]), ease: easeOut, ...vault(m, pos(list[0])) }];
@@ -517,16 +548,17 @@ const BACK = '<svg viewBox="0 0 32 32" aria-hidden="true" fill="none" stroke="cu
 function win(t) {
   const first = !won.has(lvl) && !tried.has(lvl), spare = limit - hist.length, last = lvl === LEVELS.length - 1; if (first) streak++;
   const gift = first && !last && (streak === 3 || streak % 5 === 0); if (gift) spoons = Math.min(9, spoons + 1);
-  const got = earned(spare); over = true; won.add(lvl); stars[lvl] = Math.max(stars[lvl] || 0, got); save(); const title = first && !last && TITLES.find(q => q[0] === streak), next = TITLES.find(q => q[0] > streak);
+  const got = earned(spare); over = true; const before = won.size; won.add(lvl); const all = won.size === LEVELS.length && before < won.size; stars[lvl] = Math.max(stars[lvl] || 0, got); save(); const title = first && !last && TITLES.find(q => q[0] === streak), next = TITLES.find(q => q[0] > streak);
   at(t, () => { mood('happy'); guest.hv = -420; at(performance.now() + 620, () => guest.hv = -330); sfx.win(); buzz([20, 40, 40]); burst(handX, handY, hand.k, 34, 20); hand.big = 0; for (let i = 0; i < 5; i++) burst(W * Math.random(), H * .3, i, 10, 40); hud(); });
   for (let i = 0; i < 9; i++) at(t + 800 + i * 230, () => burst(W * Math.random(), H * (.1 + .3 * Math.random()), Math.random() * 5 | 0, 9, 30)); // fruit keeps popping behind the card
   const note = title ? `${streak} siparişi üst üste ilk denemede bitirdin.` : spare === Infinity ? ['Bu kadar basit.', 'Her çıkan jöle bir sonrakinin eksiğiydi.', 'Ortadaki jöleyi de çözdün.'][lvl] : helped ? 'Geri dönüp tamamladın.' : (spare ? `${spare} hamlen arttı.` : 'Son hamlede yetişti.') + (got < 3 ? ` ${LEVELS[lvl].star} hamle artırırsan 3 yıldız!` : '');
   for (let i = 0; i < got; i++) at(t + 1330 + i * 280, () => { sfx.pop([0, 2, 4][i] + 3); buzz(12); });
   if (title) at(t + 2300, () => { sfx.merge(7); buzz(25); });
-  at(t + 750, () => sheet(title ? 'won chef' : 'won', title ? title[1] + '!' : 'Sipariş hazır!', note + (last ? ' 50 siparişin hepsi tamam, jölehane kapanabilir!' : ''),
-    last ? 'Sipariş defterini aç' : 'Sıradaki sipariş', () => last ? openBook() : leave(lvl + 1), got < 3 ? `Tekrar dene${row(3)}` : 'Bu siparişi tekrar hazırla', () => start(lvl),
+  at(t + 750, () => sheet(title ? 'won chef' : 'won', title ? title[1] + '!' : 'Sipariş hazır!', note + (all ? ' 50 siparişin hepsi tamam!' : ''),
+    all ? 'Müşterilere bak' : last ? 'Sipariş defterini aç' : 'Sıradaki sipariş', () => all ? celebrate() : last ? openBook() : leave(lvl + 1), got < 3 ? `Tekrar dene${row(3)}` : 'Bu siparişi tekrar hazırla', () => start(lvl),
     gift ? 'Hediyen: 1 değiştirme hakkı' : title || !first || streak < 2 ? '' : next ? `Serin ${streak} oldu. ${next[1]} için ${next[0] - streak} sipariş daha.` : `Efsane şef serisi: ${streak} sipariş`, got));
 }
+function celebrate() { $('sheet').classList.remove('up'); events = []; stood = -1; $('tip').className = 'off'; welcome(); sfx.win(); }
 function lose(t) {
   const run = won.has(lvl) ? 0 : streak; if (!won.has(lvl)) { streak = 0; tried.add(lvl); save(); }
   over = true; queue = []; hud();
@@ -555,13 +587,14 @@ $('pages').onclick = e => { const b = e.target.closest('button'); if (b) { wake(
 function sheet(kind, h, p, b1, f1, b2, f2, run, got) { // run: a line about the streak
   $('stars').innerHTML = got ? [0, 1, 2].map(i => bigStar(i, i < got)).join('') : ''; $('stars').setAttribute('aria-label', got ? `${got} yıldız` : '');
   $('sheet').className = 'sheet ' + kind; void $('sheet').offsetWidth; card = { won: kind !== 'lost', chef: kind === 'won chef', t: performance.now() };
-  const box = card.box = board.shapes.map(m => { const q = m.map(pos), x = q.map(p => p.x), y = q.map(p => p.y), x0 = Math.min(...x) - P / 2, y0 = Math.min(...y) - P / 2; return { x0, y0, w: Math.max(...x) + P / 2 - x0, h: Math.max(...y) + P / 2 - y0 }; });
+  const box = card.box = boxes();
   const tall = Math.max(...box.map(b => b.h)), gap = card.gap = 14, k = card.k = Math.min(.62, 80 / tall, ($('order').clientWidth - 8 - gap * (box.length - 1)) / box.reduce((a, b) => a + b.w, 0));
   $('order').style.height = tall * k + (card.chef ? 64 : 34) + 'px';
   $('run').innerHTML = run ? (run.startsWith('Hediyen') ? swapIcon(0) : HAT) + run : ''; $('run').style.display = run ? '' : 'none';
   $('sh').textContent = h; $('sp').textContent = p; $('b1').innerHTML = b1; $('b2').innerHTML = b2;
   $('b1').onclick = f1; $('b2').onclick = f2; $('sheet').classList.add('up');
 }
+const boxes = () => board.shapes.map(m => { const q = m.map(pos), x = q.map(p => p.x), y = q.map(p => p.y), x0 = Math.min(...x) - P / 2, y0 = Math.min(...y) - P / 2; return { x0, y0, w: Math.max(...x) + P / 2 - x0, h: Math.max(...y) + P / 2 - y0 }; });
 // the moulds of this order, side by side on the card: finished ones as whole jellies, the others as full as they got
 let card;
 function drawCard(now) {
@@ -590,26 +623,35 @@ function hat(c, w) { // a chef's hat, its band resting on 0
 }
 function burst(x, y, k, n, spread) {
   if (CALM) return;
-  for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, s = 90 + Math.random() * 330; bits.push({ x: x + (Math.random() * 2 - 1) * spread, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 160, r: P * (.04 + Math.random() * .07), k, life: 1 }); }
+  for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, s = 90 + Math.random() * 330; bits.push({ x: x + (Math.random() * 2 - 1) * spread, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 160, r: (P || 60) * (.04 + Math.random() * .07), k, life: 1 }); }
 }
 
 // ---------- the customer: a small jelly who waits behind the mould ----------
 const GUESTS = [['#ffb07a', '#ff7a2f', '#cf4f0c', '#ffd9ae'], ['#8fe6ff', '#25b5e0', '#0c7ba5', '#cdf6ff'], ['#d9b0ff', '#a565ea', '#6f35b5', '#efd9ff'], ['#ffb3d6', '#f768ad', '#b92f77', '#ffdcee'], ['#fff3c4', '#ffd95c', '#d69a13', '#fffbe6']];
-function say(t) {
-  $('said').textContent = t || ''; $('tip').className = t === null ? 'off' : '';
+function say(t, picture) { // picture: the jellies this order is about, drawn under the words
+  $('said').textContent = t || ''; $('tip').className = t === null ? 'off' : ''; if (t !== null) { $('wish').className = picture ? 'on' : ''; if (picture) wish(); }
   if (t !== null) { guest.v += 5; tone(520, 700, .06, .12, 'triangle'); tone(640, 840, .07, .12, 'triangle', .08); }
+}
+function wish() {
+  const cv = $('wish'), c = cv.getContext('2d'), box = boxes(), gap = 7, tall = Math.max(...box.map(b => b.h)), k = Math.min(.4, 44 / tall, (Math.min(215, parseFloat($('tip').style.maxWidth) - 34) - gap * (box.length - 1)) / box.reduce((a, b) => a + b.w, 0)), w = k * box.reduce((a, b) => a + b.w, 0) + gap * (box.length - 1), h = tall * k;
+  cv.width = Math.ceil(w * dpr); cv.height = Math.ceil(h * dpr); cv.style.width = w + 'px'; cv.style.height = h + 'px'; c.scale(dpr, dpr); let x = 0;
+  board.shapes.forEach((m, i) => { const b = box[i], s = melted(i, board.goal[m[0]]); c.save(); c.translate(x, (h - b.h * k) / 2); c.scale(k, k); c.translate(-b.x0, -b.y0); c.drawImage(s.o, s.x - s.w / 2, s.y - s.h / 2, s.w, s.h); c.restore(); x += b.w * k + gap; });
 }
 const mood = m => { if (guest.mood !== m) guest.v += m === 'sad' ? 5 : -7; guest.mood = m; };
 function customer(now, dt) {
   const q = guest;
   q.v += (-420 * q.sq - 13 * q.v) * dt; q.sq = clamp(q.sq + q.v * dt, -.35, .35);
   q.hv += 1500 * dt; q.hop += q.hv * dt; if (q.hop > 0) { if (q.hv > 200) q.v += 9; q.hop = 0; q.hv = 0; }
+  let skip = 0;
+  if (q.walk) { // comes and goes in little hops
+    const u = CALM ? 1 : clamp((now - q.walk.t) / q.walk.dur, 0, 1); q.px = q.walk.from + ((q.walk.to === null ? q.x : q.walk.to) - q.walk.from) * u; skip = -Math.abs(Math.sin(u * Math.PI * 3)) * 24; q.py = q.y; if (u === 1) { if (q.walk.to === null) { q.v += 6; q.walk = null; } }
+  } else { const e = Math.min(1, dt * 11); q.px += (q.x - q.px) * e; q.py += (q.y - q.py) * e; }
   // eyes follow whatever is moving
   const p = press && press.l >= 0 ? arrow(press.l, press.d) : hand, a = Math.atan2(p.y - q.y, p.x - q.x); q.look += (Math.cos(a) - q.look) * dt * 9; q.lookY += (Math.sin(a) - q.lookY) * dt * 9;
   const breathe = CALM ? 0 : Math.sin(now / 480) * .018;
   g.save(); const pull = CALM ? 0 : Math.min(.14, Math.abs(q.hv) / 2600) * (q.hop < 0 ? 1 : 0); // stretches while rising and falling
-  g.translate(q.x, q.y + q.hop); g.scale(q.big, q.big); g.scale(1 + q.sq + breathe - pull, 1 - q.sq - breathe + pull);
-  face(g, Math.floor(lvl / 10), q, clamp(-q.hop / 16, 0, 1), now % 3700 < 120); g.restore();
+  g.translate(q.px, q.py + q.hop + skip); g.scale(q.big, q.big); g.scale(1 + q.sq + breathe - pull, 1 - q.sq - breathe + pull);
+  face(g, Math.floor(lvl / 10), q, clamp(-(q.hop + skip) / 16, 0, 1), now % 3700 < 120); g.restore();
 }
 function face(g, kind, q, u, blink) { // u: 0 resting, 1 in the air
   const [lt, base, deep, glow] = GUESTS[kind], R = 27, happy = q.mood === 'happy', sad = q.mood === 'sad';
@@ -817,19 +859,26 @@ function plateful(now) {
     g.restore();
   });
 }
+function sprinkle(dt) { // fruit drops and sugar dust in the air
+  bits = bits.filter(b => (b.life -= dt * 1.5) > 0);
+  for (const b of bits) {
+    if (b.k === -2) { b.vx *= 1 - 3 * dt; b.vy += (40 - b.vy * 3) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += P * .1 * dt; g.globalAlpha = Math.min(.8, b.life); g.fillStyle = '#fffaf6'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); continue; } // sugar hangs in the air
+    b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.min(1, b.life * 2); g.fillStyle = b.k < 0 ? '#d5f1ff' : COLOURS[b.k][1]; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b.x - b.r * .3, b.y - b.r * .35, b.r * .28, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+}
 function frame(now) {
   const dt = clamp((now - (frame.t || now - 16)) / 1000, .001, .034); frame.t = now;
   events.sort((a, b) => a.t - b.t);
   while (events.length && events[0].t <= now) { const e = events.shift(); if (e.run === run) e.fn(); }
   if (queue.length && now >= busy) push(...queue.shift());
   g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-  if (lobby) { crowding(now, dt); requestAnimationFrame(frame); return; }
+  if (lobby) { crowding(now, dt); sprinkle(dt); requestAnimationFrame(frame); return; }
   // dish
   dishKick *= .86; g.save(); g.translate(handX, handY + dishKick * 5); g.shadowColor = 'rgba(3,60,58,.45)'; g.shadowBlur = 16 * dpr; g.shadowOffsetY = 8 * dpr;
   g.fillStyle = '#f0fffb'; g.beginPath(); g.arc(0, 0, 59, 0, 7); g.fill(); g.restore();
   g.fillStyle = '#b4ddd4'; g.beginPath(); g.arc(handX, handY + dishKick * 5, 49, 0, 7); g.fill();
   const su = CALM ? 1 : clamp((now - slide.t) / (slide.to ? 300 : 520), 0, 1), sy = slide.from + (slide.to - slide.from) * (slide.to ? su * su : 1 - (1 - su) ** 3);
-  g.save(); g.translate(0, sy); customer(now, dt); plate(); lane(); if (!spoon) arrows(now, dt);
+  customer(now, dt); g.save(); g.translate(0, sy); plate(); lane(); if (!spoon) arrows(now, dt);
   const flying = [], shift = cells.map(() => ({ x: 0, y: 0 }));
   board.lines.forEach((L, l) => { // a touched line leans the way it will move
     const on = press && press.l === l && !over; L.v += (((on ? press.d * (press.grab ? P * .11 : 5) : 0) - L.x) * 520 - L.v * 24) * dt; L.x += L.v * dt;
@@ -858,11 +907,8 @@ function frame(now) {
   });
   drawFlaps(now, dt); iceBlocks(now); if (spoon) choose(now); plateful(now); g.restore(); step(hand, now, dt); if (press && press.grab) { carry(dt); hand.vx = press.vx; hand.vy = press.vy; } else if (lvl === 0 && !hist.length && !over && !hand.q.length) ghost(now); flying.forEach(p => draw(p));
   if (hand.big) { const idle = CALM || hand.q.length ? 0 : Math.sin(now / 520) * .012; hand.sq += idle * .12; draw(hand, 0, press && !press.grab ? -7 : 0); }
-  bits = bits.filter(b => (b.life -= dt * 1.5) > 0);
-  for (const b of bits) {
-    if (b.k === -2) { b.vx *= 1 - 3 * dt; b.vy += (40 - b.vy * 3) * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.r += P * .1 * dt; g.globalAlpha = Math.min(.8, b.life); g.fillStyle = '#fffaf6'; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); continue; } // sugar hangs in the air
-    b.vy += 900 * dt; b.x += b.vx * dt; b.y += b.vy * dt; g.globalAlpha = Math.min(1, b.life * 2); g.fillStyle = b.k < 0 ? '#d5f1ff' : COLOURS[b.k][1]; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.7)'; g.beginPath(); g.arc(b.x - b.r * .3, b.y - b.r * .35, b.r * .28, 0, 7); g.fill(); }
-  g.globalAlpha = 1; if ($('sheet').classList.contains('up')) drawCard(now);
+  sprinkle(dt);
+  if ($('sheet').classList.contains('up')) drawCard(now);
   requestAnimationFrame(frame);
 }
 
@@ -879,6 +925,7 @@ function hit(x, y) {
   return i === 1 ? { l: -1, cell } : { l: only.l, d: i === 0 ? 1 : -1, cell };
 }
 cv.addEventListener('pointerdown', e => {
+  if (meeting) { wake(); if (performance.now() - meeting.t > 250) meeting.next(); return; }
   if (lobby) { wake(); const q = crowd.reduce((a, b) => Math.abs(b.x - e.clientX) < Math.abs(a.x - e.clientX) ? b : a); if (e.clientY > H * .5 && e.clientY < H * .72) { q.hv = -430; sfx.squish(); } return; }
   wake(); if (over || press) return;
   if (spoon) { let c = -1, near = P * .6; cells.forEach((_, i) => { const p = pos(i), q = Math.hypot(p.x - e.clientX, p.y - e.clientY); if (q < near) { near = q; c = i; } }); if (c >= 0 && canSpoon(c)) pickUp(c); else { if (c >= 0 && board.ice.includes(c)) shiver(); wield(false); } return; }
@@ -907,7 +954,7 @@ cv.addEventListener('pointerup', e => {
 });
 cv.addEventListener('pointercancel', () => { if (press && press.grab) putBack(); press = null; });
 addEventListener('keydown', e => {
-  if (lobby) return;
+  if (lobby || over) return;
   const n = board.lines.length;
   if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { wake(); const s = e.key === 'ArrowUp' ? -1 : 1; for (let i = 0, l = sel < 0 && s < 0 ? 0 : sel; i < n; i++) { l = (l + s + n) % n; sel = l; break; } }
   else if (sel >= 0 && !e.repeat && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) push(sel, e.key === 'ArrowRight' ? 1 : -1);
@@ -926,7 +973,7 @@ $('snd').onclick = () => { wake(); muted = !muted; save(); $('snd').setAttribute
 addEventListener('resize', layout);
 document.addEventListener('contextmenu', e => e.preventDefault());
 
-$('snd').setAttribute('aria-pressed', !muted); start(clamp(+saved.last || 0, 0, LEVELS.length - 1)); welcome(); requestAnimationFrame(frame);
-window.game = { get pieces() { return { cells: cells.map((p, c) => ({ k: p.k, big: p.big, q: p.q.length, off: Math.hypot(p.x - pos(c).x, p.y - pos(c).y), shown: !gone[board.of[c]] })), hand: { k: hand.k, big: hand.big, off: Math.hypot(hand.x - handX, hand.y - handY) }, spoon, press: !!press, queue: queue.length }; }, pickUp, canSpoon, get spoons() { return spoons; },  movesFrom, open, guest, jelly, get state() { return { lvl, thawed, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked], gone: gone.map(Boolean) }; }, get board() { return board; }, arrow, pos, start, get dish() { return { x: handX, y: handY }; } };
+$('snd').setAttribute('aria-pressed', !muted); start(clamp(+saved.last || 0, 0, LEVELS.length - 1), true); events = []; stood = -1; welcome(); requestAnimationFrame(frame);
+window.game = { get pieces() { return { cells: cells.map((p, c) => ({ k: p.k, big: p.big, q: p.q.length, off: Math.hypot(p.x - pos(c).x, p.y - pos(c).y), shown: !gone[board.of[c]] })), hand: { k: hand.k, big: hand.big, off: Math.hypot(hand.x - handX, hand.y - handY) }, spoon, press: !!press, queue: queue.length }; }, pickUp, canSpoon, get meeting() { return !!meeting; }, get spoons() { return spoons; },  movesFrom, open, guest, jelly, get state() { return { lvl, thawed, s: cells.map(p => p.k).join('') + hand.k, moves: limit - hist.length, over, locked: [...locked], gone: gone.map(Boolean) }; }, get board() { return board; }, arrow, pos, start: n => start(n, true), greet: n => leave(n), get dish() { return { x: handX, y: handY }; } };
 }
 </script></body></html>

@@ -34,7 +34,7 @@ let q = seed * 7919 + 13; const R = () => (q = q * 16807 % 2147483647) / 2147483
       await rest(1700); n.checks++;
       const w = await page.evaluate(() => { const p = game.pieces, st = game.state, up = document.getElementById('sheet').classList.contains('up'), L = LEVELS[st.lvl], want = [...(L.jelly + L.hand).toLowerCase().replace(/[^slbpg]/g, '')].map(c => 'slbpg'.indexOf(c)).sort().join(''), have = [...st.s].sort().join(''), out = [];
         if (want !== have) out.push('jellies lost ' + want + ' ' + have); if (!st.over) { p.cells.forEach((c, i) => { if (c.off > 1.5 || c.q || c.big !== 1) out.push('piece ' + i + ' ' + JSON.stringify(c)); }); if (p.hand.off > 1.5 || p.hand.big !== 1) out.push('hand ' + JSON.stringify(p.hand)); if (p.queue) out.push('queue'); if (st.moves < 1) out.push('no moves but playing'); st.locked.forEach((k, i) => { if (k !== st.gone[i]) out.push('served ' + i + ' ' + st.locked + ' ' + st.gone); }); }
-        if (st.over && !up) out.push('over without a card'); if (p.press) out.push('still pressing');
+        if (st.over && !up && !game.meeting) out.push('over without a card'); if (p.press) out.push('still pressing');
         const box = id => document.getElementById(id).getBoundingClientRect(); if (game.board.lines.some((_, l) => [1, -1].some(d => { const a = game.arrow(l, d); return a.x < 4 || a.x > innerWidth - 4; }))) out.push('arrow off screen'); return out; });
       if (w.length) { bad.push(`order ${s.st.lvl + 1} after ${log.slice(-7).join(', ')}: ${w.join(' | ')}`); await page.screenshot({ path: `${process.env.OUT || '/tmp'}/play${seed}_${bad.length}.png` }); if (bad.length > 5) break; }
     }

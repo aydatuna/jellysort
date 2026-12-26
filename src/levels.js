@@ -7,7 +7,7 @@
 // 41-50 everything mixed. Peaks at 20, 30, 40 and 50, and a lighter order after every hard one. The spoon (booster) arrives at 20; 30, 40 and 50 leave less room (best plus 4 or 5) so that it is worth using.
 const LEVELS = [
   // ---- customer 1
-  { map: 'sss', jelly: 'ssl', hand: 's', best: 1, tag: 'Kolay', tip: 'Bir jöle lütfen! Elindekini oka sürükle.' },
+  { map: 'sss', jelly: 'ssl', hand: 's', best: 1, tag: 'Kolay', tip: 'Aa, karışmış! Elindekini oka sürükle.' },
   { map: 'sss/lll/bbb', jelly: 'ssl/llb/bbs', hand: 's', lines: '-c0 -c1 -c2', best: 3, tag: 'Kolay', tip: 'Çıkan jöle eline gelir. Her kalıp kendi meyvesini ister.' },
   { map: '.s./sss/.s.', jelly: '.s./sls/.s.', hand: 's', best: 2, tag: 'Kolay', tip: 'Ortadaki jöle iki sıraya birden ait.' },
   { map: '.s./sss/.s./lll', jelly: '.s./sls/.l./ssl', hand: 'l', best: 4, moves: 9, star: 4, tag: 'Kolay', tip: 'Hamlelerin sayılı ama acele yok, beklerim.' },
