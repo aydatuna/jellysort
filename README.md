@@ -10,3 +10,5 @@ A sort puzzle prototype that runs in the browser. `docs/index.html` is the whole
 - `node play.js [seed]` plays like a restless person for a minute (taps, drags, changes of mind, turning the phone) and checks that nothing breaks.
 - `node art.js` makes the app icon (`docs/simge.png`) and the share picture (`docs/kapak.jpg`) from the game's own art.
 - `docs/onceki/`: the version before finished moulds stayed finished, kept for comparison
+
+Stars: `star` in `src/levels.js` is the number of moves left over that earns three stars, half of it earns two, finishing earns one. Going back with "O ana dön" is worth one star.

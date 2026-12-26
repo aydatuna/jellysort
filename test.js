@@ -28,6 +28,7 @@ const OUT = process.env.OUT || '/tmp', part = process.argv[2] === undefined ? nu
       if ((await state()).s !== st.join('')) { bad.push(`${l + 1}: screen and solver disagree at push ${i + 1} (${hit}, ${i % 2 ? 'tap' : 'carry'})`); break; }
     }
     await page.waitForTimeout(600); const e = await state(); if (e.over && e.locked.every(Boolean)) ok++; else bad.push(`${l + 1}: not won`);
+    const st3 = await page.evaluate(l => (JSON.parse(localStorage.getItem('jellysort-2')).stars || {})[l], l); if (st3 !== 3) bad.push(`${l + 1}: the shortest way earns ${st3} stars`);
   }
   console.log('won', ok, 'problems', bad, 'errors', errors); await b.close();
 })();
